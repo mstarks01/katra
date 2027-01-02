@@ -30,6 +30,11 @@
 
 version = 1
 
+# A VIEW FRAMEWORK can also be in the list, such as `example_standard` (ADR 0189).
+# No job selects one: the report page shows what its rules compute. The list needs
+# at least one framework that a job can select. To add one, add its folder to
+# `frameworks/` and its name to `VIEW_NAMES` in `src/katra/view_frameworks.py`.
+
 # The frameworks this install runs, by name. Alphabetical, because nothing here
 # ranks one framework above another: a job names what it wants and this list only
 # fixes what it may name.

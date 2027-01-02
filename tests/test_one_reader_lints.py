@@ -977,6 +977,9 @@ CONFIG_DEFAULT_READERS: dict[Site, str] = {
     ("src/katra/frameworks/folder.py", "load_folder"): (
         "katra reads the data files of a framework from the install only"
     ),
+    ("src/katra/view_frameworks.py", "_loaded"): (
+        "katra reads the folder of a View Framework from the install only"
+    ),
     ("src/katra/frameworks/__init__.py", "_disk_issues"): (
         "the gate compares the data files of the folder in use with the install"
     ),

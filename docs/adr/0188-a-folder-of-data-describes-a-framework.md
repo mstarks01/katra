@@ -11,6 +11,8 @@
   class `required` comes from the rules;
   [ADR 0042](0042-every-predicate-states-its-reader.md): no field names the rule that
   reads a predicate, because `rules.rego` names the predicate
+- **Amended by**: [ADR 0189](0189-a-view-framework-is-a-folder-whose-rules-compute-a-view.md):
+  a folder can also describe a **View Framework**, which has two files of its own
 - **Evidence**: the comparison in the pull request. Each member of each package, and
   each of the 569 requests of the corpus, is equal before and after the move
 

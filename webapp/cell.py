@@ -121,6 +121,7 @@ class Current:
     max_owner_files: int
     control_limits: ControlLimits
     images: ImageModel | ImagesOff
+    carried_views: tuple[str, ...]
 
     def body_limit(self) -> int:
         """The most bytes of a route's JSON body under the deployment's source
@@ -246,6 +247,8 @@ class Startup:
     #: where its config did not load.
     loaded: LoadedTiers | None
     error: ConfigError | None
+    #: The **View Framework**s that this install carries. No submission names one.
+    carried_views: tuple[str, ...] = ()
 
     def current(self, store: WorkStore, audiences: Restrictions) -> Current | None:
         """What the routes run on, with the job operations on ``store`` under
@@ -275,6 +278,7 @@ class Startup:
             max_owner_files=settings.max_owner_files,
             control_limits=settings.control_limits,
             images=settings.images,
+            carried_views=self.carried_views,
         )
 
 
@@ -329,6 +333,7 @@ def build_startup(env: Mapping[str, str]) -> Startup:
         carried_frameworks=deployment.carried_frameworks,
         loaded=loaded,
         error=None,
+        carried_views=deployment.carried_views,
     )
 
 

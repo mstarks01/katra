@@ -44,7 +44,7 @@ from functools import cache, partial
 from itertools import chain
 from pathlib import Path
 from subprocess import TimeoutExpired
-from typing import Annotated, Any, Literal, NamedTuple, Self
+from typing import Annotated, Any, Literal, NamedTuple, Self, TypeVar
 from weakref import WeakKeyDictionary
 
 from pydantic import (
@@ -74,7 +74,7 @@ from katra.graph_api import SettledFacts, SystemGraph, graph_element_nodes
 from katra.host_needs import kernel_accepts_limits
 from katra.install_paths import DEFAULT_RULE_ENGINE_DIR
 from katra.model_size import MAX_ELEMENTS
-from katra.rule_input import TermList, document
+from katra.rule_input import Document, TermList, document
 from katra.sandbox import Parser
 from katra.sandbox_runner import OutputTooLarge, RunLimits, run
 from katra.scopes import ScopedStep, ScopeJoin, join_scopes
@@ -86,8 +86,10 @@ __all__ = [
     "RuleFault",
     "Slug",
     "TextLine",
+    "check_files",
     "load_rules",
     "read_data_file",
+    "run_rules",
 ]
 
 #: The program that the build writes in ``rule_engine/``.
@@ -395,10 +397,15 @@ def load_rules(framework: str, folder: Path) -> LeadRules:
 def _read(folder: Path) -> dict[str, str]:
     """The text of each file of ``folder``, which holds :data:`RULE_FILES` and
     nothing else, as regular files and no links."""
-    found = {path.name for path in folder.iterdir()}
-    if folder.is_symlink() or found != RULE_FILES:
-        raise ValueError(f"the folder holds {sorted(found)}, not {sorted(RULE_FILES)}")
+    check_files(folder, RULE_FILES)
     return {name: read_data_file(folder / name) for name in RULE_FILES}
+
+
+def check_files(folder: Path, names: frozenset[str]) -> None:
+    """Refuse a folder that is a link, or that holds other files than ``names``."""
+    found = {path.name for path in folder.iterdir()}
+    if folder.is_symlink() or found != names:
+        raise ValueError(f"the folder holds {sorted(found)}, not {sorted(names)}")
 
 
 def read_data_file(path: Path, limit: int = MAX_FILE_BYTES) -> str:
@@ -423,13 +430,7 @@ def _evaluate(framework: str, rules: str, data: RuleFile, graph: SystemGraph) ->
     rows = data.rules
     searched = {rule_id: row.listed() for rule_id, row in rows.items() if row.terms}
     read = document(graph, searched, data.decides.listed())
-    request = json.dumps({"rules": rules, "input": read}).encode()
-    try:
-        found = Answer.model_validate_json(_run(framework, request))
-    except ValidationError as exc:
-        # A place can hold a key of the answer, and so a text of the model.
-        faults = sorted({one["type"] for one in exc.errors()})
-        raise RuleFault(f"the answer does not match its schema: {faults}") from None
+    found = run_rules(framework, rules, read, Answer, LIMITS)
     if found.leads.keys() != rows.keys():
         missing = sorted(rows.keys() - found.leads.keys())
         extra = len(found.leads.keys() - rows.keys())
@@ -554,10 +555,27 @@ def _parser() -> Parser | None:
     return None
 
 
-def _run(framework: str, request: bytes) -> bytes:
+_Shape = TypeVar("_Shape", bound=BaseModel)
+
+
+def run_rules(
+    framework: str, rules: str, read: Document, shape: type[_Shape], limits: RunLimits
+) -> _Shape:
+    """The answer of the text ``rules`` on the document ``read``, as ``shape``. The
+    engine keeps ``limits``."""
+    request = json.dumps({"rules": rules, "input": read}).encode()
+    try:
+        return shape.model_validate_json(_run(framework, request, limits))
+    except ValidationError as exc:
+        # A place can hold a key of the answer, and so a text of the model.
+        faults = sorted({one["type"] for one in exc.errors()})
+        raise RuleFault(f"the answer does not match its schema: {faults}") from None
+
+
+def _run(framework: str, request: bytes, limits: RunLimits) -> bytes:
     """The answer of the engine to ``request``."""
     try:
-        done = run(_parser(), [str(RULE_ENGINE), framework], request, LIMITS, env={})
+        done = run(_parser(), [str(RULE_ENGINE), framework], request, limits, env={})
     except FileNotFoundError:
         raise RuleFault(NOT_BUILT) from None
     except (OSError, TimeoutExpired, OutputTooLarge) as exc:

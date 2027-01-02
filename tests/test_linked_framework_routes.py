@@ -236,7 +236,11 @@ def test_a_fault_in_a_view_leaves_the_report_open(assessed, monkeypatch, view_fa
         lambda name: replace(package, precondition=broken),
     )
     (view,) = payload(client, parent, "framework_views")
-    assert view == {"framework": ADDED, "failed": True}
+    assert view == {
+        "framework": ADDED,
+        "display_name": package.display_name,
+        "failed": True,
+    }
     parts = run_report_page(client.get(f"/report/{parent}").text)
     assert "could not compute" in parts["framework-views"]
     assert "uses model calls" not in parts["framework-views"]

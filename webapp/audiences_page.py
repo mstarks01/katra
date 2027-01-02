@@ -21,7 +21,7 @@ from katra.account_model import (
 from katra.audiences import AudienceRefusal
 from katra.audit import emit
 from katra.authorization import caller_of
-from katra.frameworks import framework_display_name
+from katra.view_frameworks import view_display_name
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES, answer_change
 from webapp.login import access
 from webapp.page import json_message, model_body
@@ -81,7 +81,7 @@ def add_audience_routes(app: FastAPI) -> None:
                         "name": team.name,
                         "members": list(team.members),
                         "frameworks": [
-                            {"name": name, "display_name": framework_display_name(name)}
+                            {"name": name, "display_name": view_display_name(name)}
                             for name, audience in sorted(restrictions.items())
                             if team.id in audience.teams
                         ],

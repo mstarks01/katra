@@ -56,6 +56,7 @@ __all__ = [
     "added_reading",
     "framework_views",
     "option_sets",
+    "unread_predicates",
 ]
 
 #: What a view says of one unit. ``not-read`` is an undecided unit that waits
@@ -259,7 +260,7 @@ def added_reading(
     return AddedReading(
         run_precondition(package, graph),
         _unread_capabilities(package, graph, selected),
-        _unread_predicates(package, selected if report.ran_assertion_pass else ()),
+        unread_predicates(vocabulary([package.name]).predicates, report),
         certified_only,
     )
 
@@ -283,19 +284,17 @@ def _unread_capabilities(
     return needed - vocabulary(selected).capabilities - stated.keys() - implied
 
 
-def _unread_predicates(
-    package: FrameworkPackage, asked_for: Collection[FrameworkName]
-) -> frozenset[str]:
-    """Each predicate that ``package`` reads and that the assertion pass
-    extracts, less those that it extracted for the frameworks of ``asked_for``,
-    which is empty where the job ran no pass.
+def unread_predicates(needed: Collection[str], report: Report) -> frozenset[str]:
+    """Each predicate of ``needed`` that the assertion pass extracts and that it did
+    not extract for the job of ``report``, which can have no pass.
 
     A predicate that projects into an attribute is not here, because the
     extraction reads each attribute in each job.
     """
-    needed = vocabulary([package.name]).predicates & unprojected_predicates()
-    asked = vocabulary(asked_for).predicates if asked_for else frozenset()
-    return (needed & EXTRACTED.keys()) - asked
+    asked: frozenset[str] = frozenset()
+    if report.ran_assertion_pass:
+        asked = vocabulary([one.name for one in report.job.frameworks]).predicates
+    return (unprojected_predicates() & EXTRACTED.keys()).intersection(needed) - asked
 
 
 def _leads(package: FrameworkPackage, graph: SystemGraph) -> Iterator[ViewedLead]:

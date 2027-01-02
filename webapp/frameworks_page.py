@@ -18,12 +18,13 @@ its own Audit Record: ``settings_changed``, and ``restriction_changed`` or
 from __future__ import annotations
 
 from functools import partial
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
+from katra import view_frameworks
 from katra.account_model import Audience
 from katra.audiences import (
     RestrictionChanges,
@@ -34,9 +35,9 @@ from katra.audiences import (
 )
 from katra.audit import emit
 from katra.authorization import caller_of
-from katra.claims import FRAMEWORK_NAMES, FrameworkName
+from katra.claims import FRAMEWORK_NAMES
 from katra.framework_config import CARRIED_VAR
-from katra.frameworks import framework_display_name
+from katra.view_frameworks import view_display_name, view_fault
 from webapp.audiences_page import REFUSED, account_row
 from webapp.deployment_settings import (
     DeploymentSettings,
@@ -57,6 +58,20 @@ from webapp.settings_save import (
 
 #: The most entries of one kind that an audience holds.
 MAX_AUDIENCE_ENTRIES = 500
+
+
+def _names() -> tuple[str, ...]:
+    """Each framework that the page shows, and then each View Framework."""
+    return (*FRAMEWORK_NAMES, *view_frameworks.VIEW_NAMES)
+
+
+def _listed(name: str) -> str:
+    if name not in _names():
+        raise ValueError("no framework has this name")
+    return name
+
+
+_Name = Annotated[str, AfterValidator(_listed)]
 
 #: The key of the Deployment Setting of the carried frameworks.
 CARRIED_KEY = next(key for key, row in SETTINGS.items() if row.variable == CARRIED_VAR)
@@ -80,10 +95,8 @@ class _FrameworksSave(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     revision: int
-    carried: list[FrameworkName] | None = Field(
-        default=None, max_length=len(FRAMEWORK_NAMES)
-    )
-    restrictions: dict[FrameworkName, _Audience | None] = Field(default_factory=dict)
+    carried: list[_Name] | None = Field(default=None, max_length=100)
+    restrictions: dict[_Name, _Audience | None] = Field(default_factory=dict)
     confirmed_deletions: list[str] = Field(
         default_factory=list, max_length=len(SETTINGS)
     )
@@ -103,7 +116,7 @@ class _FrameworksSave(BaseModel):
         registry, or ``None`` where this save does not change it."""
         if self.carried is None:
             return None
-        chosen = ",".join(name for name in FRAMEWORK_NAMES if name in self.carried)
+        chosen = ",".join(name for name in _names() if name in self.carried)
         return Save(
             self.revision,
             {CARRIED_KEY: chosen},
@@ -139,10 +152,12 @@ def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
             "frameworks": [
                 {
                     "name": name,
-                    "display_name": framework_display_name(name),
+                    "display_name": view_display_name(name),
                     "restriction": audience_detail(restrictions.get(name)),
+                    "view": (is_view := name in view_frameworks.VIEW_NAMES),
+                    "fault": view_fault(name) if is_view else None,
                 }
-                for name in FRAMEWORK_NAMES
+                for name in _names()
             ],
             "teams": [
                 {"id": team.id, "name": team.name}

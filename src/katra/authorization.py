@@ -26,7 +26,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Literal, Protocol, get_args
+from typing import Literal, Protocol, TypeVar, get_args
 
 from starlette.requests import HTTPConnection
 
@@ -42,7 +42,6 @@ from katra.account_model import (
     mfa_lowers,
 )
 from katra.audit import Actor, AuditEntry, AuditRow
-from katra.claims import FrameworkName
 from katra.controls import CONTROL_ID_PATTERN
 from katra.jobs import JOB_ID_PATTERN, StreamClose
 from katra.owner_files import OWNER_FILE_ID_PATTERN
@@ -635,6 +634,10 @@ async def stream_check(
     return None
 
 
+#: The name of a framework or of a View Framework.
+_Framework = TypeVar("_Framework", bound=str)
+
+
 class Restrictions(Protocol):
     """What :func:`runnable_frameworks` reads in the store."""
 
@@ -644,15 +647,16 @@ class Restrictions(Protocol):
 async def runnable_frameworks(
     store: Restrictions,
     owner_id: str,
-    carried: Sequence[FrameworkName],
+    carried: Sequence[_Framework],
     *,
     caller_role: Role,
-) -> tuple[FrameworkName, ...]:
+) -> tuple[_Framework, ...]:
     """The frameworks that the account ``owner_id`` can run, in the order of
     ``carried`` (ADR 0148). **The one reader of a Framework Restriction**:
     the picker, the refusal text, the submission check, the check of a run
     from a paused job, the start of a queued job, the Controls editor and the
-    views of the report page call it.
+    views of the report page call it. The report page also gives it the carried
+    **View Framework**s, which an account can see and no job can run.
     ``tests/test_one_reader_lints.py`` holds this rule.
 
     A role that can change a restriction runs each carried framework, because

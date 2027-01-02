@@ -9,7 +9,9 @@
   [ADR 0146](0146-v1-serves-only-machine-accounts.md)
 - **Amended by**: the maintainer's ruling on
   [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-01 and 2026-12-03),
-  [ADR 0171](0171-the-frameworks-page-saves-the-carried-set-and-the-restrictions-in-one-transaction.md)
+  [ADR 0171](0171-the-frameworks-page-saves-the-carried-set-and-the-restrictions-in-one-transaction.md),
+  [ADR 0189](0189-a-view-framework-is-a-folder-whose-rules-compute-a-view.md), under which a
+  restriction also says who can see the view of a **View Framework**
 
 ## Context
 

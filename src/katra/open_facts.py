@@ -21,6 +21,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from katra import graph_api
 from katra.analysis import ControlAttribute
 from katra.assertions import (
     REGISTRY,
@@ -47,6 +48,7 @@ from katra.system_model import (
     ELEMENT_TYPE_NOUNS,
     UNKNOWN,
     ZONE_ATTRIBUTE,
+    AssetTag,
     assumable_attribute_names,
 )
 
@@ -59,7 +61,7 @@ UNWORDED_ASSERTION = "An open fact from the description that has no readable lab
 
 #: What a reader sees for each asset tag in
 #: :data:`~katra.system_model.CORE_ASSET_TAGS`.
-ASSET_WORDS = {
+ASSET_WORDS: dict[AssetTag, str] = {
     "credentials": "credentials",
     "pii": "personal data",
     "financial": "financial data",
@@ -122,7 +124,7 @@ def reference_labels(graph: SystemGraph) -> Mapping[str, str]:
     """
     names = element_names(graph)
     labels = dict(names)
-    labels.update(ASSET_WORDS)
+    labels.update(ASSET_WORDS.items())
     labels.update({name: attribute_words(name) for name in assumable_attribute_names()})
     for node in graph_element_nodes(graph):
         for name in graph.attribute_names(node.id):
@@ -158,8 +160,15 @@ def _assertion_statement(
     (:func:`value_label`). The first observation of the assertion ID gives
     them, and each observation of one ID has one subject, predicate and
     value."""
-    subjects = subject_labels(graph)
-    row = graph.observations(identity)[0]
+    return fact_statement(graph.observations(identity)[0], names, subject_labels(graph))
+
+
+def fact_statement(
+    row: graph_api.Observation, names: Mapping[str, str], subjects: Mapping[str, str]
+) -> str:
+    """One observation as words: its subject, its meaning and its value, and no
+    scope. ``names`` is :func:`element_names`, and ``subjects`` is
+    :func:`subject_labels`."""
     predicate = table_entry(REGISTRY, row.predicate)
     subject = subjects.get(row.subject) or names.get(row.subject, row.subject)
     value = value_label(row.predicate, row.value, names, subjects)

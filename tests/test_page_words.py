@@ -38,6 +38,7 @@ from katra.report import SourceRef
 from katra.report_changes import Change, FindingChange
 from katra.retry import FailureKind
 from katra.validation import validate
+from katra.view_frameworks import RequirementState
 from tests.factories import ALONE, TEST_PLACE, report_state, sample_report, valid_model
 from tests.test_webapp import _island, page_javascript, viewer_javascript
 from webapp import page_words, review
@@ -64,6 +65,7 @@ REPORT_TABLES = {
     "FRAMEWORK_DISPLAY_NAMES": FrameworkName,
     "VIEW_UNIT_WORDS": UnitState,
     "VIEW_FACT_LABELS": WaitingState,
+    "VIEW_REQUIREMENT_WORDS": RequirementState,
     "VIEW_GATE_NOTES": PreconditionResult,
     "UNIT_TEXT_CREDITS": FrameworkName,
     "ANALYSIS_STATE_LABELS": AnalysisState,

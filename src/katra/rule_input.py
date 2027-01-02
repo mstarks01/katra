@@ -49,6 +49,7 @@ ElementId = Annotated[str, "element"]
 FlowId = Annotated[str, "flow"]
 ZoneId = Annotated[str, "zone"]
 PrincipalId = Annotated[str, "principal"]
+CredentialId = Annotated[str, "credential"]
 FactId = Annotated[int, "fact"]
 
 
@@ -151,7 +152,8 @@ class Hit(TypedDict):
 
 
 class Document(TypedDict):
-    """Each list is in the order of the graph, and ``principals`` is sorted.
+    """Each list is in the order of the graph, and ``principals`` and
+    ``credentials`` are sorted.
     ``facts`` holds the settled facts of each subject by predicate, in record
     order. ``hits`` holds the hits of each rule that has terms, by its rule ID,
     and ``precondition_hits`` those of the precondition."""
@@ -160,6 +162,7 @@ class Document(TypedDict):
     flows: list[Flow]
     paths: list[Path]
     principals: list[PrincipalId]
+    credentials: list[CredentialId]
     facts: dict[str, dict[str, list[Fact]]]
     hits: dict[str, list[Hit]]
     precondition_hits: list[Hit]
@@ -205,6 +208,7 @@ def document(
             for path in graph.through_paths()
         ],
         "principals": sorted(graph_nodes(graph, "principal")),
+        "credentials": sorted(graph_nodes(graph, "credential")),
         "facts": facts,
         "hits": {rule_id: _hits(graph, terms) for rule_id, terms in rules.items()},
         "precondition_hits": _hits(graph, precondition),

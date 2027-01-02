@@ -8,6 +8,7 @@
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
   html { scroll-padding-bottom:var(--save-dock-height, 0px); }
   .lead { color:var(--muted); font-size:13px; margin:6px 0 0; max-width:70ch; }
+  .framework > .lead { margin-bottom:14px; }
   .framework { border:1px solid var(--line); border-radius:8px; padding:4px 20px 12px; margin-top:16px; scroll-margin-top:16px; }
   .framework-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,22rem); gap:8px 24px; padding:12px 0;
     border-top:1px solid var(--line); align-items:start; }
@@ -58,7 +59,7 @@
     <main id="main">
       <!--banners-->
       <h1>Frameworks</h1>
-      <p class="lead">Choose the frameworks that this deployment carries, and who can run each one. Administrators can always run each carried framework. A change applies when a run starts: a running job finishes, and each stored report stays readable for its owner.</p>
+      <p class="lead">Choose the frameworks that this deployment carries, and who can run or see each one. Administrators can always run or see each carried framework. A change applies when a run starts: a running job finishes, and each stored report stays readable for its owner. For a view that rules compute, a change applies when a report page opens.</p>
       <div id="frameworks-problem" class="problem" role="alert" hidden></div>
       <div id="frameworks"></div>
       <div id="save-dock" class="save-dock">

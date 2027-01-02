@@ -315,6 +315,8 @@ class Deployment:
     #: job selects from this set; it is not itself a selection, and it is never
     #: used as a default for one.
     carried_frameworks: tuple[FrameworkName, ...]
+    #: The **View Framework**s that this install carries. No job selects one.
+    carried_views: tuple[str, ...]
     paths: ConfigPaths
     require_certified: bool = False
     #: Whether every job runs the assertion pass. A property of the deployment
@@ -382,7 +384,7 @@ class Deployment:
             )
         paths = ConfigPaths.from_env(env)
         tiers = load_model_tiers(paths.model_tiers, env=env)
-        frameworks = load_frameworks(paths.frameworks_file, env=env)
+        frameworks, views = load_frameworks(paths.frameworks_file, env=env)
         validate_packages(frameworks, paths.frameworks, tuple(tiers.nodes))
         sampling = load_sampling(paths.sampling, env=env)
         if problems := sampling.override_problems(tiers.nodes):
@@ -393,6 +395,7 @@ class Deployment:
             resilience=load_resilience(paths.resilience, env=env),
             manifest=load_manifest(paths.blessed_fingerprints),
             carried_frameworks=frameworks,
+            carried_views=views,
             paths=paths,
             require_certified=env_flag(
                 env, REQUIRE_CERTIFIED_VAR, default=REQUIRE_CERTIFIED_DEFAULT

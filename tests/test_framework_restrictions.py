@@ -236,6 +236,7 @@ class TestARestriction:
         assert [
             (entry["name"], entry["display_name"], entry["restriction"])
             for entry in sections(client)
+            if not entry["view"]
         ] == [
             (
                 name,
@@ -711,7 +712,7 @@ class TestARestrictionThatOutlivesItsFramework:
         with TestClient(app, base_url=SECURE) as client:
             restrict(client)
         with TestClient(app_over(tiers, store, (OPEN,)), base_url=SECURE) as client:
-            listed = sections(client)
+            listed = [entry for entry in sections(client) if not entry["view"]]
             assert [entry["name"] for entry in listed] == list(PACKAGES)
             assert RESTRICTED in asyncio.run(store.audiences.restrictions())
         with TestClient(app_over(tiers, store), base_url=SECURE) as client:

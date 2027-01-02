@@ -108,6 +108,7 @@ The security posture is deliberate throughout:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import logging.config
 import os
@@ -140,6 +141,7 @@ from katra.rego_rules import RULE_ENGINE, RULE_ENGINE_FLAGS
 from katra.secret_key import load_keys
 from katra.source_requests import SourceRequests
 from katra.store_backends import store_lifespan
+from katra.view_frameworks import log_view_faults
 from webapp.accounts_page import add_account_routes
 from webapp.admin_pages import add_admin_page_routes
 from webapp.analysis_form import add_form_routes
@@ -286,6 +288,8 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with store_lifespan(workspace.store, process_env, "web"):
             await open_setup_at_start(tables, gate.rp_id, gate.origin, process_env)
+            # Apart from the Deployment, so no page loads one where none builds.
+            await asyncio.to_thread(log_view_faults)
             await deployment_settings.start()
             await workspace.fail_queued_of(
                 {

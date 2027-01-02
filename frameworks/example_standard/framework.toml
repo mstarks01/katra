@@ -1,0 +1,97 @@
+# An example of a View Framework (ADR 0189): the security standard of a company that
+# does not exist. katra computes what its rules say of a finished assessment, and no
+# model reads it. An administrator turns it on, on the Frameworks page.
+#
+# To add a standard, copy this folder, give the copy a name, and add that name to
+# `VIEW_NAMES` in `src/katra/view_frameworks.py`.
+#
+# A requirement names its `subject` and has a rule of its ID in `rules.rego`, or it
+# says in `not_checked` why katra does not check it. `reads` names each fact of the
+# catalog that the rule reads. `limit` says what the rule cannot see.
+
+display_name = "Acme Example Standard"
+version = "1.0"
+levels = ["must", "should"]
+
+[categories]
+access = "Access"
+data = "Data protection"
+network = "Network"
+operations = "Operations"
+
+[[requirements]]
+id = "AC-1"
+title = "Each connection into another trust boundary authenticates the caller"
+category = "access"
+level = "must"
+subject = ["flow"]
+
+[[requirements]]
+id = "AC-2"
+title = "People sign in with the company single sign-on"
+category = "access"
+level = "must"
+subject = ["flow"]
+limit = "The sign-in method is free text, so a person must read it."
+
+[[requirements]]
+id = "AC-3"
+title = "People from outside the company use a second factor"
+category = "access"
+level = "must"
+subject = ["flow", "principal"]
+reads = ["mfa-requirement", "represented-by"]
+limit = "No fact says who is an employee. So this looks at each person outside the system, and at each other principal whose second factor a source states."
+
+[[requirements]]
+id = "AC-4"
+title = "Each credential changes on a schedule or expires"
+category = "access"
+level = "should"
+subject = ["credential"]
+reads = ["credential-rotation", "credential-expiry"]
+limit = "The two facts of a credential can hold in two environments, so a person must decide."
+
+[[requirements]]
+id = "DP-1"
+title = "Sensitive data is encrypted when it crosses a trust boundary"
+category = "data"
+level = "must"
+subject = ["flow"]
+
+[[requirements]]
+id = "DP-2"
+title = "Each store of sensitive data is encrypted"
+category = "data"
+level = "must"
+subject = ["store"]
+
+[[requirements]]
+id = "DP-3"
+title = "Personal data is deleted after 24 months"
+category = "data"
+level = "must"
+not_checked = "An assessment holds no fact about how long data is kept."
+
+[[requirements]]
+id = "NW-1"
+title = "Nobody outside the company connects directly to a store of sensitive data"
+category = "network"
+level = "must"
+subject = ["store"]
+limit = "No fact says who is an employee, so this looks at everyone who is outside the system."
+
+[[requirements]]
+id = "OP-1"
+title = "Each record of an action names the person or service that did it"
+category = "operations"
+level = "should"
+subject = ["entity", "process", "store"]
+reads = ["record-attribution"]
+
+[[requirements]]
+id = "OP-2"
+title = "Backups are kept in another region"
+category = "operations"
+level = "should"
+not_checked = "An assessment holds no fact about backups or regions."

@@ -15,7 +15,7 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import asdict
 from pathlib import Path
-from typing import get_args
+from typing import cast, get_args
 
 from fastapi import FastAPI, Request
 from fastapi.responses import (
@@ -25,7 +25,7 @@ from fastapi.responses import (
     Response,
 )
 
-from katra import FrameworkName, Report
+from katra import FrameworkName, Report, view_frameworks
 from katra.answer_forms import answer_form
 from katra.answer_sets import SentAnswers
 from katra.answer_shares import SharedAnswer
@@ -35,6 +35,7 @@ from katra.authorization import (
     PERMISSIONS,
     caller_of,
     granted_owner,
+    runnable_frameworks,
     scoped_permission,
 )
 from katra.brand import Brand
@@ -113,6 +114,12 @@ from katra.report_marks import (
 )
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import ELEMENT_TYPE_NOUNS
+from katra.view_frameworks import (
+    ViewFramework,
+    check_report,
+    load_view,
+    view_display_name,
+)
 from webapp.cell import Cell
 from webapp.joined_reports import JoinedReports, joined_reports
 from webapp.login import RecentLoginFields, recent_login_fields, shown
@@ -128,7 +135,11 @@ from webapp.page import (
     response,
     script_json,
 )
-from webapp.page_words import REPORT_WORDS, change_line, island_tables
+from webapp.page_words import (
+    REPORT_WORDS,
+    change_line,
+    island_tables,
+)
 from webapp.report_export import report_csv, report_markdown
 from webapp.workspace import Workspace, job_or_none, name_of, served
 
@@ -198,7 +209,7 @@ def render_report(
     controls: Sequence[SectionEntry],
     recent_login: RecentLoginFields | None,
     *,
-    runnable: Sequence[FrameworkName],
+    runnable: Sequence[str],
     brand: Brand,
     adds: FrameworkName | None,
     joined: JoinedReports,
@@ -225,7 +236,9 @@ def render_report(
 
     ``runnable`` holds the frameworks that the caller can run. The page shows
     a view of each one that the job did not select
-    (:mod:`katra.framework_views`), and starts its analysis from there.
+    (:mod:`katra.framework_views`), and starts its analysis from there. It also
+    holds the **View Framework**s that the caller can see, and the page shows what
+    their rules say (:mod:`katra.view_frameworks`).
     ``certified_only`` says whether the service shows only certified reports,
     which can refuse a start. ``joined`` holds the other analyses of the
     assessment (:mod:`webapp.joined_reports`). The page names each one and loads
@@ -423,24 +436,48 @@ def _newer_payload(
 def _views(
     report: Report,
     graph: SystemGraph,
-    frameworks: Sequence[FrameworkName],
+    frameworks: Sequence[str],
     certified_only: bool,
 ) -> Iterator[dict[str, object]]:
     """The payload of the view of each of ``frameworks`` that the job of
-    ``report`` did not select.
+    ``report`` did not select, and of each **View Framework** of them.
 
     **A fault in the rules of a framework that did not run fails its view and
     not the report.** The page then says that it could not compute the view.
     """
     for name in frameworks:
         try:
+            if name in view_frameworks.VIEW_NAMES:
+                yield _requirements_payload(load_view(name), report, graph)
+                continue
             views = framework_views(
-                report, graph, [name], certified_only=certified_only
+                report,
+                graph,
+                [cast(FrameworkName, name)],
+                certified_only=certified_only,
             )
             yield from map(_view_payload, views)
         except Exception as fault:  # noqa: BLE001 -- the docstring states why
             _log_fault(report, f"the view of {name}", fault)
-            yield {"framework": name, "failed": True}
+            yield {
+                "framework": name,
+                "display_name": view_display_name(name),
+                "failed": True,
+            }
+
+
+def _requirements_payload(
+    framework: ViewFramework, report: Report, graph: SystemGraph
+) -> dict[str, object]:
+    """The view of ``framework``, with each of its requirements and its state."""
+    return {
+        "framework": framework.name,
+        **framework.file.model_dump(include={"display_name", "version", "categories"}),
+        "requirements": [
+            one.model_dump(mode="json")
+            for one in check_report(framework, report, graph)
+        ],
+    }
 
 
 def _view_payload(view: FrameworkView) -> dict[str, object]:
@@ -747,7 +784,7 @@ def _page(
     report: Report,
     previous: Report | None,
     recent_login: RecentLoginFields | None,
-    runnable: Sequence[FrameworkName],
+    runnable: Sequence[str],
     brand: Brand,
     parent: str | None,
     joined: JoinedReports,
@@ -756,7 +793,7 @@ def _page(
     """The report page of ``answerable``'s job. ``previous`` is the report of
     the job whose answers started this one, where the page may show it.
     ``recent_login`` is what :func:`_recent_login` gives for the caller, and
-    ``runnable`` is the frameworks that the caller can run. ``parent`` is the
+    ``runnable`` is the frameworks that the caller can run or see. ``parent`` is the
     run that this one names, and ``joined`` is the analyses of the assessment.
     ``certified_only`` says whether the service shows only certified reports."""
     return render_report(
@@ -796,7 +833,8 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         if served_report is None:
             return PlainTextResponse("no such report", status_code=404)
         answerable, report = served_report
-        answers = cell.read().answers
+        current = cell.read()
+        answers = current.answers
         owner_id = answerable.record.owner_id
         # The page compares with the report before it where the store holds
         # that report under this service's schema version,
@@ -816,7 +854,13 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
             with suppress(UnreadableSchema):
                 previous = await workspace.store.report(parent.id, owner_id)
         recent_login = _recent_login(request, owner_id)
-        runnable = await answers.runnable(owner_id, caller_role=caller_of(request).role)
+        role = caller_of(request).role
+        runnable = (
+            *await answers.runnable(owner_id, caller_role=role),
+            *await runnable_frameworks(
+                answers.audiences, owner_id, current.carried_views, caller_role=role
+            ),
+        )
         brand = brand_of(request)
         named = None if resumption is None else resumption.parent_id
         shown_parent = None if adds and parent is None else named

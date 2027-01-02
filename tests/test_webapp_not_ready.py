@@ -23,6 +23,7 @@ from katra.sampling import SamplingConfigError
 from katra.secret_key import SecretKeyError
 from katra.store_settings import StoreConfigError
 from katra.vendors import VENDOR_NAMES, ProviderAuthError, VendorSdkError
+from katra.view_frameworks import VIEW_NAMES
 from tests.factories import in_thread, memory_store, seed_login
 from tests.test_jobs import HangingRunner
 from tests.test_login import CODE, SAME_ORIGIN, log_in, set_up
@@ -148,9 +149,10 @@ class TestAnAdministrator:
         not load (ADR 0171)."""
         listed = empty.get("/frameworks/list")
         assert listed.status_code == 200, listed.text
-        assert [entry["name"] for entry in listed.json()["frameworks"]] == list(
-            PACKAGES
-        )
+        assert [entry["name"] for entry in listed.json()["frameworks"]] == [
+            *PACKAGES,
+            *VIEW_NAMES,
+        ]
         body = {"revision": listed.json()["revision"]}
         saved = empty.post(
             "/frameworks",
