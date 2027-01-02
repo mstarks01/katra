@@ -1424,10 +1424,10 @@ Set the service so that one instance runs at all times:
   (ADR 0165, `katra.sandbox`). Where the kernel refuses the filter, the
   launcher exits with `FAULT_EXIT`, the service refuses each job with a
   diagram Source, and each image read fails. The rule engine then runs with no
-  sandbox, and the service logs one warning at its start (ADR 0187). The first generation runs on
-  gVisor, which emulates most but not all system calls. No test shows that
-  gVisor applies a filter that the app puts on itself. The second generation
-  is a microVM with full Linux.
+  sandbox, and the service logs one warning at its start (ADR 0187). The first
+  generation runs on gVisor, which emulates most but not all system calls. No
+  test shows that gVisor applies a filter that the app puts on itself. The
+  second generation is a microVM with full Linux.
 - Give the Katra container at least 2 GiB of memory, the memory limit of the
   container in
   [Run the app in a container](First-Run.md#run-the-app-in-a-container). The

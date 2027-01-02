@@ -78,8 +78,12 @@ These checks run each time katra loads or runs a folder:
 More than 150 leads for one rule is a fault, and katra cuts none. A rule can cut its
 own list: each through-path rule of STRIDE gives the first 150 paths of a model.
 
-The texts of the leads of one graph read 10 million facts at most, which bounds the
-work of Python to about 2 s. More is a fault.
+Two limits bound the work of Python for the leads of one graph. Their texts read 5
+million facts at most, and a folder at that limit takes 2 to 5 s. They hold 20
+million characters at most. A join has three steps at most. More is a fault.
+
+The log holds the text of a fault, so a fault quotes no text of the model. The
+program gives the place of an evaluation error in `rules.rego`, and not its text.
 
 A question and a fact reach a lane agent as a value of the session state. No text of
 a folder goes into an instruction template.

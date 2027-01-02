@@ -23,7 +23,8 @@ from katra.model_size import MAX_ELEMENTS
 from katra.rego_rules import MAX_FILE_BYTES, RuleFault, load_rules
 from katra.report_marks import LeadInWords
 from tests.factories import valid_model, write_text
-from tests.test_rule_joins import LOGIN, catalog
+from tests.test_rule_joins import CLERK, LOGIN, catalog
+from tests.test_scopes import named
 from webapp.report_export import _answered_lines
 
 TOML = """
@@ -396,6 +397,7 @@ HOSTILE_LEADS = {
     ),
     "a place before the first one": '{"elements": [f.id], "joins": [[[0 - 1]]]}',
     "a join with no step": '{"elements": [f.id], "joins": [[]]}',
+    "a join of four steps": '{"elements": [f.id], "joins": [[[0], [0], [0], [0]]]}',
     "a step with no fact": '{"elements": [f.id], "joins": [[[]]]}',
     "shared joins that the answer does not hold": (
         '{"elements": [f.id], "shared": [["a", "b"]]}'
@@ -449,6 +451,60 @@ class TestTheAnswer:
         monkeypatch.setattr(rego_rules, "MAX_FACT_READS", 5)
         with pytest.raises(RuleFault, match="read too many facts"):
             _hits(folder, graph)
+
+    def test_leads_with_too_many_characters_are_a_fault(self, tmp_path, monkeypatch):
+        """The limit counts the texts that a lead shows, also where its scopes stay
+        open and it shows no supported fact."""
+        rego = _lead('{"elements": [input.flows[0].id], "joins": [[[0], [1]]]}')
+        folder = _folder(tmp_path / "rules", rego)
+        graph = RecordGraph.of_projected(
+            valid_model(),
+            catalog(
+                [
+                    (LOGIN, "mfa-requirement", "absent"),
+                    (CLERK, "mfa-requirement", "absent"),
+                ],
+                [named("principal", "p"), ()],
+            ),
+        )
+        hits = _hits(folder, graph)
+        assert {hit.joined.evidence for hit in hits} == {"conditional"}
+        (rule,) = load_rules("hostile", folder)
+        held = sum(
+            len(rule.question)
+            + len(rule.effect)
+            + len("".join(hit.element_ids))
+            + sum(len("".join(one.facts)) for one in hit.joined.compared)
+            for hit in hits
+        )
+        monkeypatch.setattr(rego_rules, "MAX_LEAD_CHARS", held)
+        assert _hits(folder, graph) == hits
+        monkeypatch.setattr(rego_rules, "MAX_LEAD_CHARS", held - 1)
+        with pytest.raises(RuleFault, match="too many characters"):
+            _hits(folder, graph)
+
+    @pytest.mark.parametrize(
+        "rego",
+        [
+            "f(x) := v if some v in [x.protocol, x.id]\nanswer := f(input.flows[0])",
+            'answer := {"leads": {input.flows[0].protocol: []}, "shared_joins": {}}',
+            "x := {input.flows[0].protocol: 1}\n"
+            + 'answer := {"leads": {"a-rule": []}, "shared_joins": x}',
+            "n := input.flows[0].protocol\n"
+            + 'answer := {"leads": {"a-rule": []}, "shared_joins": {}, n: 1}',
+        ],
+        ids=["error of the engine", "rule ID", "key of shared joins", "extra key"],
+    )
+    def test_a_fault_quotes_no_text_of_the_model(self, rego, tmp_path):
+        """The log gets the text of a fault."""
+        model = valid_model()
+        write_text(model.data_flows[0], "protocol", "submitted-words")
+        graph = RecordGraph.of_projected(model, None)
+        folder = _folder(tmp_path / "rules", f"package katra.hostile\n{rego}\n")
+        with pytest.raises(RuleFault) as raised:
+            _hits(folder, graph)
+        assert "submitted-words" not in str(raised.value)
+        assert model.data_flows[0].id not in str(raised.value)
 
     def test_a_rule_that_the_data_file_does_not_name_is_a_fault(self, tmp_path):
         rego = GOOD.replace('{"a-rule": leads}', '{"a-rule": leads, "other": []}')

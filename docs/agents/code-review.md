@@ -82,9 +82,10 @@ section, in the entry `Contradictions`. The check counts as model text each
 file under `prompts/`, `frameworks/` and `domains/`, each `rules.toml` of a rule
 folder, and each file that a row of `.github/scripts/held_wording.toml` names.
 The check cannot tell another Python file with a string that a model reads. For a
-change under `src/katra`, run `uv run python -m tests.prompt_requests <new folder> --holds <file>`. Where
-a request holds a text of the file, do the read, also where the check does not
-ask for it.
+change under `src/katra`, run
+`uv run python -m tests.prompt_requests <new folder> --holds <file>`. Where a
+request holds a text of the file, do the read, also where the check does not ask
+for it.
 
 The check has a limit. GitHub runs the copy of `five-class.yml` that the pull
 request carries. The workflow runs the base branch's copy of the script, but a

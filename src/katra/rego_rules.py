@@ -35,6 +35,7 @@ import sys
 import tomllib
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import cache, partial
+from itertools import chain
 from pathlib import Path
 from subprocess import TimeoutExpired
 from typing import Annotated, Any, Literal
@@ -59,7 +60,7 @@ from katra.candidates import (
     fact_text,
     facts_text,
 )
-from katra.errors import ConfigError, error_place
+from katra.errors import ConfigError
 from katra.free_text import free_text_fault
 from katra.graph_api import SettledFacts, SystemGraph, graph_element_nodes
 from katra.host_needs import kernel_accepts_limits
@@ -96,10 +97,13 @@ RULE_FILES = frozenset({"rules.rego", "rules.toml"})
 MAX_FILE_BYTES = 65_536
 
 #: The most facts that the texts of the leads of one graph can read, each one
-#: counted for each text and each lead. It bounds the work of Python for an answer to
-#: about 2 s. The worst graph that the service admits measured 3.5 million with the
-#: rules of STRIDE.
-MAX_FACT_READS = 10_000_000
+#: counted for each text and each lead, and the most characters of these leads
+#: together. They bound the time and the memory of Python for an answer. A rule
+#: folder at the first limit measured 2 to 5 s. The worst graph that the service
+#: admits measured 3.5 million facts and 0.75 million characters with the rules of
+#: STRIDE.
+MAX_FACT_READS = 5_000_000
+MAX_LEAD_CHARS = 20_000_000
 
 logger = logging.getLogger(__name__)
 
@@ -150,10 +154,12 @@ class RuleText(BaseModel):
     texts: tuple[FactText, ...] = ()
 
 
-#: The joins of a lead, each as its steps, and each step as the places of its facts
-#: in :meth:`~katra.graph_api.SystemGraph.observations`.
+#: The places of the facts of one step in
+#: :meth:`~katra.graph_api.SystemGraph.observations`.
 Step = Annotated[tuple[int, ...], Field(min_length=1)]
-Joins = tuple[Annotated[tuple[Step, ...], Field(min_length=1)], ...]
+#: The joins of a lead, each as its steps. :data:`~katra.candidates.MAX_OPEN_CHARS`
+#: holds the texts of three steps.
+Joins = tuple[Annotated[tuple[Step, ...], Field(min_length=1, max_length=3)], ...]
 
 #: A number is a count of elements. Python joins a list of texts with commas.
 Value = bool | Annotated[int, Field(ge=0, le=MAX_ELEMENTS)] | str | tuple[str, ...]
@@ -267,12 +273,15 @@ def _evaluate(
     try:
         found = Answer.model_validate_json(_run(framework, request))
     except ValidationError as exc:
-        faults = [error_place(one) for one in exc.errors()[:3]]
-        raise RuleFault(f"the answer does not match its schema at {faults}") from None
+        # A place can hold a key of the answer, and so a text of the model.
+        faults = sorted({one["type"] for one in exc.errors()})
+        raise RuleFault(f"the answer does not match its schema: {faults}") from None
     if found.leads.keys() != rows.keys():
+        missing = sorted(rows.keys() - found.leads.keys())
+        extra = len(found.leads.keys() - rows.keys())
         raise RuleFault(
-            f"rules.rego and rules.toml name other rules:"
-            f" {sorted(found.leads.keys() ^ rows.keys())}"[:500]
+            f"rules.rego and rules.toml name other rules: rules.rego gives no"
+            f" {missing}, and {extra} that rules.toml does not name"[:500]
         )
     observations = graph.observations()
     elements = {node.id for node in graph_element_nodes(graph)}
@@ -309,10 +318,10 @@ def _evaluate(
             raise RuleFault("a fact holds a text that its document does not hold")
         return clip_fact(", ".join(listed))
 
-    reads = 0
+    reads = chars = 0
 
     def match(rule_id: str, row: RuleText, lead: Lead) -> JoinedMatch | None:
-        nonlocal reads
+        nonlocal reads, chars
         given = {key: value for fact in lead.facts for key, value in fact.items()}
         if not elements.issuperset(lead.elements):
             raise RuleFault(f"{rule_id} names an element that is not in the graph")
@@ -335,6 +344,11 @@ def _evaluate(
             ]
             if used:
                 facts[text.key] = _FORMS[text.form](used)
+        compared = (text for one in joined.compared for text in one.facts)
+        shows = chain(lead.elements, map(str, facts.values()), compared)
+        chars += len(row.question) + len(row.effect) + sum(map(len, shows))
+        if chars > MAX_LEAD_CHARS:
+            raise RuleFault("the leads hold too many characters")
         return JoinedMatch(lead.elements, facts, joined)
 
     return {

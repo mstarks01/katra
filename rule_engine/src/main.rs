@@ -29,7 +29,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         allow::module(module)?;
     }
     engine.set_input(request["input"].clone());
-    let rows = engine.eval_query(format!("{package}.answer"), false)?.result;
+    // The text of an error can quote a value of the document, so only its place leaves the program.
+    let rows = engine.eval_query(format!("{package}.answer"), false).map_err(|fault| {
+        let text = fault.to_string();
+        let place = text.lines().find(|line| line.starts_with("-->"));
+        format!("a rule fails {}", place.unwrap_or_default())
+    })?;
+    let rows = rows.result;
     let answer = rows.first().and_then(|row| row.expressions.first());
     println!("{}", answer.ok_or("the rules give no answer")?.value.to_json_str()?);
     Ok(())
