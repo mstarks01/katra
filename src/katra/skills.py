@@ -32,9 +32,10 @@ rather than from a list somebody maintains by hand.
 Loading itself lives in :mod:`katra.markdown_loader`, shared with
 prompt loading. The package gate,
 :func:`~katra.frameworks.validate_package`, checks the fixed section
-headings, because the code reads them. The token caps stay CI lints, because a
-cap is a drift alarm rather than something the service reads. They live in
-:mod:`katra.token_caps`.
+headings, because the code reads them. It checks the size, the characters and
+the curly brackets of each file, because a package text is untrusted. The token
+caps stay CI lints, because a cap is a drift alarm rather than something the
+service reads. They live in :mod:`katra.token_caps`.
 """
 
 from __future__ import annotations

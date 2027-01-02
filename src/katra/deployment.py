@@ -76,7 +76,12 @@ from katra.claims import FrameworkName
 from katra.config_files import SettingsEnv, env_flag, retired_settings
 from katra.errors import ConfigError
 from katra.framework_config import load_frameworks
-from katra.frameworks import reads_capabilities, validate_packages
+from katra.frameworks import (
+    package_for,
+    reads_capabilities,
+    validate_package,
+    validate_packages,
+)
 from katra.graph import (
     CATALOGUING_ENTRIES,
     ENTRY_EXTRACT,
@@ -499,7 +504,8 @@ class Deployment:
             prompt_loader=MarkdownLoader(self.paths.prompts),
             domain_loader=MarkdownLoader(self.paths.domains),
             package_loaders={
-                name: MarkdownLoader(self.paths.frameworks / name) for name in selection
+                name: validate_package(package_for(name), self.paths.frameworks / name)
+                for name in selection
             },
             binding=NodeBinding.from_configs(self.tiers, self.sampling, resolve_model),
             frameworks=selection,

@@ -564,6 +564,10 @@ NEWLINE_SPLITS: dict[Site, str] = {
     ("src/katra/evidence.py", "catalog_refs"): (
         "the inverse of the \\n join of render_catalog's rows"
     ),
+    ("src/katra/frameworks/__init__.py", "_text_issues"): (
+        "the loader makes each \\r\\n a \\n, and the gate refuses each other line"
+        " end, which a wider split would hide from it"
+    ),
     ("src/katra/graph.py", "unfence"): ("the inverse of the \\n join of render_fenced"),
     ("src/katra/images.py", "_decoded"): (
         "the image decoder writes one JSON line that ends in \\n and then the"

@@ -127,15 +127,7 @@ class TestSectionParsing:
         assert list(sections) == list(LANE_SECTION_HEADINGS)
         assert sections["Guardrails"] == "Guardrails body."
 
-    def test_a_heading_reads_the_same_here_as_it_does_at_the_gate(self):
-        """Two readers of a heading, held to one answer.
-
-        `split_sections` and the package gate's `_heading_issues` both strip a
-        heading, so the heading a file declares is the heading both of them
-        see. If only one stripped, `## Scope ` would pass validation at startup
-        and then raise here, and the critic's lane digest -- which is read out
-        of `## Scope` -- would never be built.
-        """
+    def test_a_space_after_a_heading_is_not_part_of_it(self):
         sections = split_sections("## Scope \n\nbody\n")
 
         assert list(sections) == ["Scope"]
