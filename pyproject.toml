@@ -171,6 +171,21 @@ override-dependencies = [
     "opentelemetry-api==1.45.2",
     "opentelemetry-sdk==1.45.2",
 ]
+# The excluded packages: no path of katra imports them (ADR 0161). litellm and
+# tokenizers require huggingface-hub, which requires hf-xet, fsspec and tqdm.
+# openai requires tqdm. google-adk requires graphviz and watchdog, and only
+# its command line imports them. When an update of one of these packages
+# fails a check with "No module named" and an excluded package, delete that
+# package here and run `uv lock`. uv alone reads this list: pip installs the
+# six packages.
+exclude-dependencies = [
+    "fsspec",
+    "graphviz",
+    "hf-xet",
+    "huggingface-hub",
+    "tqdm",
+    "watchdog",
+]
 
 [tool.katra.image-cuts]
 # The listed paths: the files of installed packages that the image deletes
@@ -184,10 +199,6 @@ override-dependencies = [
 "litellm/proxy/_experimental/out" = "the built admin web UI of the litellm proxy server, which katra does not run"
 "litellm/proxy/swagger" = "the Swagger UI files of the litellm proxy server, which katra does not run"
 "google/adk/cli/browser" = "the ADK developer web UI, which only the adk web command serves; katra does not run the ADK command line"
-"huggingface_hub" = "the Hugging Face Hub client, through tokenizers and litellm. Only a download of a tokenizer (tokenizers from_pretrained) and litellm's huggingface provider import it. No reference model of a vendor selects a tokenizer to download, and a failed import gives the tiktoken count. katra does not use the huggingface provider"
-"hf_xet" = "the Xet storage client of huggingface_hub, which the image deletes"
-"fsspec" = "the file-system layer of huggingface_hub, which the image deletes"
-"tqdm" = "the progress bars of huggingface_hub, which the image deletes. openai requires it, but no openai module imports it"
 
 [tool.katra.image-cuts."botocore/data"]
 reason = "the API models of the AWS services that katra does not call. A model loads only when a client of its service starts, and the build also deletes the model of each new service that a botocore update adds. The files at the root of the folder stay"
