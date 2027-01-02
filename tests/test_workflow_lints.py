@@ -14,6 +14,7 @@ does not need one.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -25,8 +26,10 @@ import pytest
 from evals.harness.paths import REPO_ROOT
 from tests.source_tree import (
     PYTHON,
+    WHOLE_TREE,
     WORKFLOWS,
     closure_files,
+    held_files,
     import_closure,
     imported_modules,
     matching,
@@ -1082,3 +1085,64 @@ def test_an_advisory_check_reads_each_tracked_lock_file(
 
     assert (result.returncode == 0) is passes, result.stderr
     assert re.findall(r"^== (.+)$", result.stdout, re.MULTILINE) == sorted(locks)
+
+
+def _misnamed_packages(lock: str) -> list[str]:
+    """Each entry of the ``package-lock.json`` text ``lock`` that does not come
+    from the archive of its own name and version in the npm registry, pinned by
+    its sha512."""
+    misnamed = []
+    for path, entry in json.loads(lock)["packages"].items():
+        name = path.rpartition("node_modules/")[2]
+        archive = f"{name.rpartition('/')[2]}-{entry.get('version')}.tgz"
+        honest = (
+            entry.get("name", name) == name
+            and entry.get("resolved")
+            == f"https://registry.npmjs.org/{name}/-/{archive}"
+            and entry.get("integrity", "").startswith("sha512-")
+        )
+        # The entry with no path is the project itself.
+        if path and not honest:
+            misnamed.append(path)
+    return misnamed
+
+
+def test_each_locked_npm_package_comes_from_its_own_registry_archive():
+    """``npm audit`` reads the name and the version of a lock entry, and
+    ``npm ci`` installs the archive of its ``resolved``. So each entry names the
+    archive of its own name and version, or the audit reads another package than
+    the one that ``npm ci`` installs."""
+    locks = [
+        path for path in held_files(*WHOLE_TREE) if path.name == "package-lock.json"
+    ]
+
+    assert locks, "the repository holds no package-lock.json; the lint is vacuous"
+    for path in locks:
+        assert not _misnamed_packages(path.read_text(encoding="utf-8")), path
+
+
+_HONEST_ENTRY = {
+    "version": "1.2.0",
+    "resolved": "https://registry.npmjs.org/@a/b/-/b-1.2.0.tgz",
+    "integrity": "sha512-x",
+}
+
+
+@pytest.mark.parametrize(
+    ("change", "path", "misnamed"),
+    [
+        ({}, "node_modules/@a/b", False),
+        ({}, "node_modules/c/node_modules/@a/b", False),
+        ({"version": "1.2.8"}, "node_modules/@a/b", True),
+        ({"version": None}, "node_modules/@a/b", True),
+        ({"name": "left-pad"}, "node_modules/@a/b", True),
+        ({}, "node_modules/alias", True),
+        ({"resolved": "https://example.com/b-1.2.0.tgz"}, "node_modules/@a/b", True),
+        ({"resolved": None}, "node_modules/@a/b", True),
+        ({"integrity": "sha1-x"}, "node_modules/@a/b", True),
+        ({"link": True, "resolved": "b"}, "node_modules/@a/b", True),
+    ],
+)
+def test_a_lock_entry_that_names_another_archive_is_refused(change, path, misnamed):
+    lock = json.dumps({"packages": {"": {}, path: _HONEST_ENTRY | change}})
+    assert bool(_misnamed_packages(lock)) is misnamed

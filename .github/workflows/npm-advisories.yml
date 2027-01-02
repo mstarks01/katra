@@ -47,6 +47,8 @@ jobs:
           node-version-file: diagram_reader/.node-version
 
       # npm reads the lock file, installs nothing and runs no script.
+      # It trusts the name and the version that an entry states, and a lint in
+      # tests/test_workflow_lints.py holds each entry to its own archive.
       #
       # The audit reads a copy of the lock file outside the checkout, because npm
       # reads an .npmrc beside the lock file, and that file can turn the check
