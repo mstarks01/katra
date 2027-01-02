@@ -39,6 +39,7 @@ RUN cargo build --release --locked --bin katra-image-decoder \
         target/x86_64-unknown-linux-musl/release/katra-image-decoder
 WORKDIR /rust/rule_engine
 COPY rule_engine/Cargo.toml rule_engine/Cargo.lock rule_engine/rust-toolchain.toml ./
+COPY rule_engine/.cargo/config.toml .cargo/
 COPY rule_engine/src/main.rs rule_engine/src/allow.rs rule_engine/src/memory.rs src/
 RUN cargo build --release --locked --target x86_64-unknown-linux-musl \
     && install -D -t /out/rule_engine/target/release \
@@ -67,10 +68,11 @@ ARG KATRA_EXTRAS=""
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock LICENSE LICENSE-CC-BY-SA-4.0.txt NOTICE src/image_cuts.py ./
-RUN mkdir -p src/katra config diagram_reader domains frameworks prompts rule_engine/src \
+RUN mkdir -p src/katra config diagram_reader domains frameworks prompts rule_engine/.cargo rule_engine/src \
     && touch diagram_reader/build.mjs diagram_reader/elk-stub.mjs \
         diagram_reader/package-lock.json diagram_reader/package.json diagram_reader/read.mjs \
-        rule_engine/Cargo.toml rule_engine/Cargo.lock rule_engine/rust-toolchain.toml \
+        rule_engine/.cargo/config.toml rule_engine/Cargo.toml rule_engine/Cargo.lock \
+        rule_engine/rust-toolchain.toml \
         rule_engine/src/main.rs rule_engine/src/allow.rs rule_engine/src/memory.rs \
     && for extra in $KATRA_EXTRAS; do set -- "$@" --extra "$extra"; done \
     && uv sync --frozen --no-cache --no-default-groups --group web "$@" \

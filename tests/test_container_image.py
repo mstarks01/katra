@@ -110,6 +110,7 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
                 r"COPY rule_engine/Cargo\.toml rule_engine/Cargo\.lock"
                 r" rule_engine/rust-toolchain\.toml \./"
             ),
+            r"COPY rule_engine/\.cargo/config\.toml \.cargo/",
             (
                 r"COPY rule_engine/src/main\.rs rule_engine/src/allow\.rs"
                 r" rule_engine/src/memory\.rs src/"
@@ -145,11 +146,11 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             ),
             (
                 r"RUN mkdir -p src/katra config diagram_reader domains frameworks"
-                r" prompts rule_engine/src"
+                r" prompts rule_engine/\.cargo rule_engine/src"
                 r" && touch diagram_reader/build\.mjs diagram_reader/elk-stub\.mjs"
                 r" diagram_reader/package-lock\.json diagram_reader/package\.json"
                 r" diagram_reader/read\.mjs"
-                r" rule_engine/Cargo\.toml rule_engine/Cargo\.lock"
+                r" rule_engine/\.cargo/config\.toml rule_engine/Cargo\.toml rule_engine/Cargo\.lock"
                 r" rule_engine/rust-toolchain\.toml"
                 r" rule_engine/src/main\.rs rule_engine/src/allow\.rs"
                 r" rule_engine/src/memory\.rs"

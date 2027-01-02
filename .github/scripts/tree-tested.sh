@@ -43,6 +43,7 @@ cache_inputs='[
   "image_decoder/src/lockdown.rs",
   "rule_engine/Cargo.toml",
   "rule_engine/Cargo.lock",
+  "rule_engine/.cargo/config.toml",
   "rule_engine/rust-toolchain.toml",
   "rule_engine/src/main.rs",
   "rule_engine/src/allow.rs",

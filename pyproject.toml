@@ -249,6 +249,7 @@ packages = ["src/katra"]
 # By name too, because rule_engine/target/ holds the files of the build.
 "rule_engine/Cargo.toml" = "katra/_bundled/rule_engine/Cargo.toml"
 "rule_engine/Cargo.lock" = "katra/_bundled/rule_engine/Cargo.lock"
+"rule_engine/.cargo/config.toml" = "katra/_bundled/rule_engine/.cargo/config.toml"
 "rule_engine/rust-toolchain.toml" = "katra/_bundled/rule_engine/rust-toolchain.toml"
 "rule_engine/src/main.rs" = "katra/_bundled/rule_engine/src/main.rs"
 "rule_engine/src/allow.rs" = "katra/_bundled/rule_engine/src/allow.rs"
