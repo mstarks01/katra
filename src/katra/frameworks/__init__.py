@@ -217,7 +217,7 @@ class PreconditionError(FrameworkPackageError):
     caller asked for, and the caller reads no sign of it.
 
     A :class:`FrameworkPackageError` because the subject is the same — a package
-    this deployment carries is ill-formed — even though this one fires at a call
+    this deployment carries cannot answer — even though this one fires at a call
     site rather than at construction. :func:`run_precondition` says why it cannot
     fire earlier.
     """

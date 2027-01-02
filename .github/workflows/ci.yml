@@ -161,6 +161,12 @@ jobs:
           tar xzf "$archive" actionlint
           ./actionlint
 
+      # The corpus lints ask the precondition of each framework, and that runs in
+      # the rule engine (ADR 0187). The build takes the locked crates and gives
+      # cargo none of the other variables of the job.
+      - name: Build the rule engine
+        run: uv run python -m katra.build_rule_engine
+
       - name: Corpus lints
         run: uv run python evals/verify_corpus.py
 
