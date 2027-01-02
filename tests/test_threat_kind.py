@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from evals.harness.paths import REPO_ROOT
 from katra import frameworks
-from katra.claims import Claim, RuledClaim
+from katra.claims import REASON_MAX_CHARS, Claim, RuledClaim
 from katra.critic import assemble_claims, complete_rulings
 from katra.critic_round import rulings_of
 from katra.evidence import evidence_catalog, resolve_proposals
@@ -137,6 +137,15 @@ def test_the_verb_table_of_the_folder_decides_the_lanes_of_a_verb(trial):
     assert not kept
     assert rejected[0].verdict.rejected_because == "lane"
     assert "denial-of-service" in rejected[0].verdict.reason
+
+
+def test_a_rejection_fits_the_longest_lanes_that_a_folder_can_name(trial, monkeypatch):
+    lanes = tuple(f"{number:080}" for number in range(folder.MAX_LANES))
+    monkeypatch.setattr(trial.package.record, "lanes_of_verb", {"flood": lanes})
+    _, rejected = _ruled(trial, _filed(trial, "linking", verb="flood"))
+
+    assert rejected[0].verdict.rejected_because == "lane"
+    assert len(rejected[0].verdict.reason) == REASON_MAX_CHARS
 
 
 def test_the_lanes_of_the_folder_are_the_closed_set_of_the_record(trial):

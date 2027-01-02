@@ -240,7 +240,10 @@ class DraftThreat(Claim):
 
     @classmethod
     def misfiled(cls, draft: Claim) -> str:
-        """A draft whose verb no threat in its lane takes, with the lanes that do."""
+        """A draft whose verb no threat in its lane takes, with the lanes that do.
+
+        The folder names the lanes, so the text is cut to the limit of a reason.
+        """
         if not isinstance(draft, DraftThreat):
             return ""
         lanes = cls.lanes_of_verb[draft.verb]
@@ -249,7 +252,7 @@ class DraftThreat(Claim):
         return (
             f"the verb {draft.verb!r} is filed in {draft.category}, and it belongs to"
             f" {' or '.join(lanes)}"
-        )
+        )[:REASON_MAX_CHARS]
 
     @classmethod
     def settled_by_grounds(cls, draft: Claim) -> Ruling | None:
