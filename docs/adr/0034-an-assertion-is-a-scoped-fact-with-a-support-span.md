@@ -170,29 +170,25 @@ without a qualifier. It never means "every principal".
 > digest of the leads and no `candidate_rules_version`. No live run measured the
 > effect on the output of a lane.
 >
-> **A rule of a Framework Package joins facts only with `join_scopes`**, by
-> section 6 of the same design. The `mypy` plugin
-> `tests/record_boundary_plugin.py` holds this in `katra.frameworks`, with the
-> error code `scope-boundary`:
+> **A rule of a Framework Package does not join facts itself**, by section 6 of
+> the same design and by
+> [ADR 0187](0187-the-rules-of-a-framework-are-data-in-rego-and-a-rule-folder-is-untrusted.md).
+> A rule in Rego names the facts of each chain, and `katra.rego_rules` joins them
+> with `join_scopes`. The `mypy` plugin `tests/record_boundary_plugin.py` holds the
+> Python of `katra.frameworks` to this, with the error code `scope-boundary`:
 >
-> - No code reads the attributes `scope` and `scope_key` of a fact, or a private
->   name of `AcrossScopes`, `SettledFacts` or `ScopedStep`.
+> - No code reads the attributes `scope` and `scope_key` of a fact.
 > - No code reads a member of `UNSCOPED_MEMBERS`, such as
 >   `SystemGraph.observations` or `SystemGraph.relationships`. Each one gives
 >   facts of every scope, and not as an `AcrossScopes`.
-> - Only a definition of `JOIN_SITES` or of `EACH_SCOPE_SITES` holds an
->   expression that gives an `AcrossScopes`, a `SettledFacts`, a `ScopedStep`, or
->   what a join of them gives. So a rule cannot join two facts by the truth
->   values of two lookups, or by the keys of `by_value`.
-> - Each site holds the count of lookups that its table gives. A site of
->   `EACH_SCOPE_SITES` holds one, because it reads one fact and joins nothing.
->   Only such a site calls `each_scope`.
+> - No code holds an expression that gives an `AcrossScopes`, a `SettledFacts`, a
+>   `ScopedStep`, or what a join of them gives. So a rule cannot join two facts by
+>   the truth values of two lookups, or by the keys of `by_value`.
 >
-> The plugin does not see how a listed site combines its facts, and its
-> docstring names the other shapes that it does not see. `JOINS` of
-> `tests/test_rule_joins.py` holds the chains of each join, and the test runs
-> each one with compatible, indeterminate and incompatible scopes. A call of
-> `join_scopes` with no row there fails.
+> The docstring of the plugin names the shapes that it does not see. `JOINS` of
+> `tests/test_rule_joins.py` holds the chains of each rule that joins facts, and the
+> test runs each one with compatible, indeterminate and incompatible scopes. A rule
+> whose leads rest on two predicates and that has no row there fails.
 >
 > **A join takes settled facts only**, by item 3 of
 > [#3142](https://github.com/mstarks01/katra/issues/3142), on 2026-12-30. A step

@@ -90,6 +90,7 @@ on:
       - "domains/**"
       - "config/**"
       - "diagram_reader/**"
+      - "rule_engine/**"
       - "src/katra/**"
       - "!src/katra/account_rows.py"
       - "!src/katra/account_tables.py"
@@ -111,7 +112,7 @@ on:
       - "!src/katra/framework_views.py"
       - "!src/katra/gcp_identity.py"
       - "!src/katra/gcs_objects.py"
-      - "!src/katra/host_needs.py"
+      - "!src/katra/build_rule_engine.py"
       - "!src/katra/identity_sources.py"
       - "!src/katra/image_reading.py"
       - "!src/katra/install_setup.py"
@@ -240,6 +241,12 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --locked
+
+      # Each STRIDE rule runs in the rule engine, a static Rust program
+      # (ADR 0187). The build takes the locked crates and gives cargo none of
+      # the other variables of the job.
+      - name: Build the rule engine
+        run: uv run python -m katra.build_rule_engine
 
       # The federation this job authenticates through is one-time GCP setup
       # (.github/WORKLOAD_IDENTITY.md) that lives outside the repository, so a

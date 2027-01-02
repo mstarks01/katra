@@ -1636,3 +1636,8 @@ class RecordGraph:
 
     def reachable_from(self, element_id: str) -> tuple[str, ...]:
         return tuple(reachable_from(self._model, element_id))
+
+
+def empty_graph() -> SystemGraph:
+    """The typed graph of a model with no element and of no catalog."""
+    return RecordGraph.of_projected(SystemModel(), None)

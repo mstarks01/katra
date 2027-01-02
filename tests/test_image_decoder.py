@@ -343,8 +343,9 @@ def test_a_decode_inside_the_memory_budget_decodes_under_the_limit(monkeypatch):
     assert decoded.sent_size == Size(width=2_576, height=2_576)
 
 
-def test_the_decoder_reaches_no_file_socket_process_or_program(tmp_path):
-    """A static probe under the decoder's filter can make no call outside
+@pytest.mark.parametrize("parser", ["image-decoder", "rule-engine"])
+def test_the_parser_reaches_no_file_socket_process_or_program(parser, tmp_path):
+    """A static probe under the filter of the parser can make no call outside
     the allowed set. It cannot open, read, stat, truncate, delete or rename
     ``secret.key``, connect a socket, start a process, run a program, read
     the limits of its parent, set its CPUs or its priority, make a memory
@@ -364,7 +365,7 @@ def test_the_decoder_reaches_no_file_socket_process_or_program(tmp_path):
         tcp.listen()
         done = subprocess.run(
             sandbox.command(
-                "image-decoder",
+                parser,
                 str(_PROBE),
                 str(secret),
                 str(tmp_path / "service.sock"),

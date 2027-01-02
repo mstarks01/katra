@@ -1,11 +1,11 @@
 """The one runner of each parser that :mod:`katra.sandbox` confines.
 
-:func:`katra.diagrams.read_diagram` and :func:`katra.images.decode_image`
-call :func:`run`. It runs the parser under the seccomp launcher, writes the
-input to its stdin, and keeps its stdout and its stderr up to the limits of
-the caller. Past a limit, or past the deadline, it kills the parser. So a
-parser that writes without end, or that never ends, cannot fill the memory
-of the service.
+:func:`katra.diagrams.read_diagram`, :func:`katra.images.decode_image` and
+:mod:`katra.rego_rules` call :func:`run`. It runs the parser under the seccomp
+launcher, writes the input to its stdin, and keeps its stdout and its stderr up
+to the limits of the caller. Past a limit, or past the deadline, it kills the
+parser. So a parser that writes without end, or that never ends, cannot fill
+the memory of the service.
 
 The runner is a module apart from the launcher: the launcher runs on each
 parse with ``-I -S``, and this module imports :mod:`subprocess`, which the
@@ -45,7 +45,7 @@ class OutputTooLarge(Exception):
 
 
 def run(
-    parser: sandbox.Parser,
+    parser: sandbox.Parser | None,
     argv: list[str],
     data: bytes,
     limits: RunLimits,
@@ -56,14 +56,15 @@ def run(
 ) -> subprocess.CompletedProcess[bytes]:
     """Run ``argv`` under the limits of ``parser`` with ``data`` on stdin,
     the variables ``env`` and the working directory ``cwd``, and keep its
-    output. A Landlock rule set lets it read each folder of ``reads``.
+    output. A Landlock rule set lets it read each folder of ``reads``. With no
+    ``parser``, it runs with no limit of the kernel.
 
     Raises :class:`subprocess.TimeoutExpired` past ``limits.seconds``, and
     :class:`OutputTooLarge` where stdout or stderr goes past its limit.
     Either way the process is killed. An :class:`OSError` of the start
     passes to the caller.
     """
-    command = sandbox.command(parser, *argv, reads=reads)
+    command = argv if parser is None else sandbox.command(parser, *argv, reads=reads)
     deadline = time.monotonic() + limits.seconds
     with subprocess.Popen(
         command,

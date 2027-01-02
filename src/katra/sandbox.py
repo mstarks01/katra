@@ -1,11 +1,12 @@
 """The seccomp launcher of a parser of untrusted input (ADR 0165).
 
-:func:`katra.diagrams.read_diagram` and :func:`katra.images.decode_image` run
-``python -I -S sandbox.py <parser> <command>``, where ``<parser>`` is a key of
-:data:`CONFINEMENTS`. The launcher sets the memory limit of the parser, sets
-``no_new_privs``, puts on the seccomp filter of the parser, and then replaces
-itself with the command through ``execve``. So the command and each thread of
-it run under the filter, and no process of the command runs without it.
+:func:`katra.diagrams.read_diagram`, :func:`katra.images.decode_image` and
+:mod:`katra.rego_rules` run ``python -I -S sandbox.py <parser> <command>``,
+where ``<parser>`` is a key of :data:`CONFINEMENTS`. The launcher sets the
+memory limit of the parser, sets ``no_new_privs``, puts on the seccomp filter
+of the parser, and then replaces itself with the command through ``execve``. So
+the command and each thread of it run under the filter, and no process of the
+command runs without it.
 
 Each filter refuses each system call above :data:`NEWEST_CALL` with ``ENOSYS``.
 The row of the parser in :data:`CONFINEMENTS` gives the mode of its filter. A
@@ -19,17 +20,18 @@ table of the diagram reader. It refuses each other call that makes, changes or
 deletes a file or a folder, so the reader opens a file only to read it and
 writes no file.
 
-An ``allow`` filter lets through only the calls of its table, and refuses
-each other call with ``EPERM``. :data:`DECODER_ALLOWED` is the table of the
-image decoder. The table holds no ``execve``, so the launcher opens the
-command as a file descriptor before the filter, and the filter lets through
-each ``execveat`` whose directory descriptor is that descriptor. A filter
-reads no path, and the kernel ignores the directory descriptor of an
+An ``allow`` filter lets through only the calls of its table, and refuses each
+other call with ``EPERM``. :data:`DECODER_ALLOWED` is the table of the image
+decoder and of the rule engine. The table holds no ``execve``, so the launcher
+opens the command as a file descriptor before the filter, and the filter lets
+through each ``execveat`` whose directory descriptor is that descriptor. A
+filter reads no path, and the kernel ignores the directory descriptor of an
 absolute path, so that rule also lets through an ``execveat`` of an absolute
-path. So the command puts on a second filter that refuses each ``execveat``
-as its first step, before it reads its input, and it cannot run another
-program. The filter lets through the ``seccomp`` call that puts on one more
-filter, with no flag, for that step.
+path. So the decoder puts on a second filter that refuses each ``execveat`` as
+its first step, before it reads its input, and it cannot run another program.
+The filter lets through the ``seccomp`` call that puts on one more filter, with
+no flag, for that step. The rule engine puts on no second filter: a program
+that it runs in its place stays under the filter, with no file and no socket.
 
 The filter holds the system call numbers of x86_64. On another architecture,
 or where the kernel refuses the filter, the launcher writes the reason to
@@ -432,7 +434,7 @@ DECODER_ALLOWED: frozenset[SystemCall] = frozenset(
 FilterMode = Literal["allow", "deny"]
 
 #: Each parser that the launcher runs.
-Parser = Literal["diagram-reader", "image-decoder"]
+Parser = Literal["diagram-reader", "image-decoder", "rule-engine"]
 
 
 class Confinement(NamedTuple):
@@ -462,12 +464,14 @@ class Confinement(NamedTuple):
 
 #: The limits of each parser, by its name on the command line. The image
 #: decoder gets no Landlock rule set: its filter refuses each ``open`` and
-#: ``openat``, so it opens no file.
+#: ``openat``, so it opens no file. The rule engine is a static program that
+#: also reads only stdin, so the calls of the decoder are enough for it.
 CONFINEMENTS: Mapping[Parser, Confinement] = {
     "diagram-reader": Confinement("deny", READER_DENIED, None, landlock=True),
     "image-decoder": Confinement(
         "allow", DECODER_ALLOWED, 512 * 1024**2, landlock=False
     ),
+    "rule-engine": Confinement("allow", DECODER_ALLOWED, 512 * 1024**2, landlock=False),
 }
 
 

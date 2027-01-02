@@ -32,6 +32,7 @@ import asyncio
 import json
 import logging
 import re
+import tomllib
 from collections import Counter
 from collections.abc import AsyncGenerator, Iterator, Mapping, Sequence
 from itertools import chain
@@ -252,8 +253,8 @@ def texts_of(path: Path) -> set[str]:
     """Each text of ``path`` that a request can hold, of :data:`MIN_TEXT`
     characters or more.
 
-    A text is a line of a Markdown file, of a string of a JSON file or of a
-    string of a Python file, cut at each placeholder, with a space in it. A
+    A text is a line of a Markdown file, of a string of a JSON or a TOML file or
+    of a string of a Python file, cut at each placeholder, with a space in it. A
     string with no space is a name that the request can take from elsewhere.
     """
     source = path.read_text(encoding="utf-8")
@@ -263,6 +264,8 @@ def texts_of(path: Path) -> set[str]:
             for node in ast.walk(ast.parse(source))
             if isinstance(node, ast.Constant) and isinstance(node.value, str)
         ]
+    elif path.suffix == ".toml":
+        strings = list(_strings(tomllib.loads(source)))
     elif path.suffix == ".json":
         strings = list(_strings(json.loads(source)))
     else:

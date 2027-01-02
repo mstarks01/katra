@@ -14,6 +14,7 @@
 !frameworks/
 !image_decoder/
 !prompts/
+!rule_engine/
 !src/
 !webapp/
 
@@ -23,6 +24,7 @@
 diagram_reader/node_modules
 diagram_reader/dist
 image_decoder/target
+rule_engine/target
 **/__pycache__
 **/.env
 **/.env.*

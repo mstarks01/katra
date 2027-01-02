@@ -3,7 +3,7 @@
 # tests/test_container_image.py holds the stages and the layers of this file
 # to a fixed list. The final stage has seven layers: the base image, the system
 # packages, the Node runtime, the Python dependencies, the diagram reader's
-# bundle, the image decoder and the application code. A change to the code
+# bundle, the two Rust programs and the application code. A change to the code
 # rebuilds only the last layer. The build stages install the locked
 # dependencies. The final stage installs nothing and copies only the result of
 # the build stages.
@@ -21,27 +21,34 @@ COPY diagram_reader/build.mjs diagram_reader/elk-stub.mjs diagram_reader/read.mj
 RUN npm run build \
     && npm sbom --sbom-format cyclonedx --omit dev > dist/sbom.cdx.json
 
-# The image decoder (#2589): a static binary on the Rust `image` crate, with
-# the PNG, JPEG, WebP, GIF and BMP decoders only. rust-toolchain.toml
-# pins the Rust release and adds the static musl target, and
-# .cargo/config.toml selects that target. Cargo checks each locked crate
-# against the hash in Cargo.lock. The static binary holds the code of its
-# crates, of the Rust standard library and of musl libc, so the stage puts the
-# licence files of each fetched crate and the copyright file of the Rust
-# standard library, which covers musl, in out/licences/, beside the binary.
-FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS decoder
-WORKDIR /decoder
+# The two Rust programs, each a static binary: the image decoder (#2589), with
+# the PNG, JPEG, WebP, GIF and BMP decoders only, and the rule engine
+# (ADR 0187). Each rust-toolchain.toml pins the same Rust release, and the one of
+# the decoder adds the static musl target. Cargo checks each locked crate against
+# the hash in Cargo.lock. A static binary holds the code of its crates, of the
+# Rust standard library and of musl libc, so the stage puts the licence files of
+# each fetched crate and the copyright file of the Rust standard library, which
+# covers musl, in /out/rust_licences/.
+FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS rust
+WORKDIR /rust/image_decoder
 COPY image_decoder/Cargo.toml image_decoder/Cargo.lock image_decoder/rust-toolchain.toml ./
 COPY image_decoder/.cargo/config.toml .cargo/
 COPY image_decoder/src/main.rs image_decoder/src/lockdown.rs src/
 RUN cargo build --release --locked --bin katra-image-decoder \
-    && mkdir -p out/licences \
-    && cp target/x86_64-unknown-linux-musl/release/katra-image-decoder out/ \
-    && mkdir -p out/licences/rust-std \
+    && install -D -t /out/image_decoder/target/x86_64-unknown-linux-musl/release \
+        target/x86_64-unknown-linux-musl/release/katra-image-decoder
+WORKDIR /rust/rule_engine
+COPY rule_engine/Cargo.toml rule_engine/Cargo.lock rule_engine/rust-toolchain.toml ./
+COPY rule_engine/.cargo/config.toml .cargo/
+COPY rule_engine/src/main.rs rule_engine/src/allow.rs rule_engine/src/memory.rs src/
+RUN cargo build --release --locked --target x86_64-unknown-linux-musl \
+    && install -D -t /out/rule_engine/target/release \
+        target/x86_64-unknown-linux-musl/release/katra-rule-engine \
+    && mkdir -p /out/rust_licences/rust-std \
     && cp -r "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" \
-        "$(rustc --print sysroot)/share/doc/rust/licenses" out/licences/rust-std/ \
+        "$(rustc --print sysroot)/share/doc/rust/licenses" /out/rust_licences/rust-std/ \
     && cd "$CARGO_HOME/registry/src" \
-    && find . -mindepth 3 -maxdepth 3 -iname 'licen[cs]e*' -exec cp --parents {} /decoder/out/licences/ \;
+    && find . -mindepth 3 -maxdepth 3 -iname 'licen[cs]e*' -exec cp --parents {} /out/rust_licences/ \;
 
 # The locked Python dependencies of the web app: the `web` group, and each
 # extra that KATRA_EXTRAS names, separated by spaces: `bedrock` for the
@@ -61,9 +68,12 @@ ARG KATRA_EXTRAS=""
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock LICENSE LICENSE-CC-BY-SA-4.0.txt NOTICE src/image_cuts.py ./
-RUN mkdir -p src/katra config diagram_reader domains frameworks prompts \
+RUN mkdir -p src/katra config diagram_reader domains frameworks prompts rule_engine/.cargo rule_engine/src \
     && touch diagram_reader/build.mjs diagram_reader/elk-stub.mjs \
         diagram_reader/package-lock.json diagram_reader/package.json diagram_reader/read.mjs \
+        rule_engine/.cargo/config.toml rule_engine/Cargo.toml rule_engine/Cargo.lock \
+        rule_engine/rust-toolchain.toml \
+        rule_engine/src/main.rs rule_engine/src/allow.rs rule_engine/src/memory.rs \
     && for extra in $KATRA_EXTRAS; do set -- "$@" --extra "$extra"; done \
     && uv sync --frozen --no-cache --no-default-groups --group web "$@" \
     && .venv/bin/python image_cuts.py
@@ -81,7 +91,7 @@ RUN groupadd --system --gid 10001 katra \
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=python-deps /app/.venv /app/.venv
 COPY --from=node /reader/dist /app/diagram_reader/dist
-COPY --from=decoder /decoder/out /app/image_decoder/target/x86_64-unknown-linux-musl/release
+COPY --from=rust /out /app
 COPY . /app
 
 # The image listens on each address of the container and keeps the default

@@ -73,6 +73,7 @@ from katra.model_tiers import (
     ModelTierConfig,
     tier_named,
 )
+from katra.rego_rules import RuleFault
 from katra.resilience import ResilienceConfigError
 from katra.sampling import (
     OFFERED_PARAMS,
@@ -452,9 +453,11 @@ RepairPlace = tuple[str, str]
 
 #: What failed, in the words of the diagnostic page, and the place of its
 #: repair, for each kind of build error, the most specific kind first. A
-#: missing client library has no place in the app: the install adds it.
+#: missing client library or rule engine has no place in the app: the install
+#: adds it.
 BUILD_FAILURES: tuple[tuple[type[ConfigError], str, RepairPlace | None], ...] = (
     (VendorSdkError, "The client library of a vendor is not installed.", None),
+    (RuleFault, "The rules of a framework do not run.", None),
     (
         ProviderAuthError,
         "A credential of a vendor is missing, or the service cannot use it.",

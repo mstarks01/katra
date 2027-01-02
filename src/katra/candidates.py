@@ -387,12 +387,12 @@ class Rule:
     question: str
     find_on_graph: Callable[[SystemGraph], Iterator[Match | JoinedMatch]]
     #: What an answer about a fact the rule reads informs, as the early list
-    #: shows it to the owner (:func:`with_rule_tables`). ``question`` is what the
-    #: lane reads.
+    #: shows it to the owner. ``question`` is what the lane reads.
     effect: str = ""
-    #: The predicates whose fact bears on this rule's finding (ADR 0117), from
-    #: its package's table (:func:`with_rule_tables`). The rule need not fire
-    #: on a row of one; the early list reads this to rank a question kind.
+    #: The predicates whose fact bears on this rule's finding (ADR 0117). The
+    #: package gives both, in ``rules.toml`` or through
+    #: :func:`with_rule_tables`. The rule need not fire on a row of one; the
+    #: early list reads this to rank a question kind.
     informed_by: frozenset[PredicateName] = frozenset()
 
     def fire(self, graph: SystemGraph) -> list[Candidate]:

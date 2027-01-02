@@ -19,6 +19,7 @@ import pytest
 
 import katra.scopes
 from evals.harness.paths import REPO_ROOT
+from katra import rego_rules
 from katra.assertions import (
     ABSENT,
     MAX_ASSERTIONS,
@@ -43,7 +44,6 @@ from katra.frameworks import (
     unprojected_predicates,
     validate_package,
 )
-from katra.frameworks.stride import rules as stride_rules
 from katra.graph_api import RecordGraph
 from katra.sources import text_digest
 from katra.system_model import CONTROL_VALUE_MAX_CHARS, UNKNOWN
@@ -628,7 +628,7 @@ class TestAJoinHoldsInOneEnvironment:
             )
         )
         held = self.in_many_environments(flow, steps, 3)
-        spelled = counted(monkeypatch, stride_rules, "fact_text")
+        spelled = counted(monkeypatch, rego_rules, "fact_text")
         assert len(self.over_two_flows(model, flow, held, self.STANDING)) == 2
         assert len(spelled) == 2 * len(held.entries)
 

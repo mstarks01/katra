@@ -86,8 +86,9 @@ sparse or inaccurate system model, which limits everything downstream.
 <!-- every-vendor -->
 
 You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/), Node 22.13 or
-newer, and credentials for one registered vendor: Vertex AI, Anthropic, OpenAI,
-Bedrock, the Gemini Developer API or OpenRouter.
+newer, Rust from [rustup](https://rustup.rs) with a C linker, and credentials for
+one registered vendor: Vertex AI, Anthropic, OpenAI, Bedrock, the Gemini Developer
+API or OpenRouter.
 
 <!-- /every-vendor -->
 
@@ -103,6 +104,10 @@ Linux; on another host, the app refuses each job with a diagram Source. At its
 first start, the app installs the parsers' locked packages and builds the
 reader from them, so that start needs a network connection. Where the
 install fails, the app logs a warning that names the command to run.
+
+The app runs the STRIDE rules in the rule engine, a small Rust program that it
+builds at each start. Cargo builds only what changed, so this is quick after the
+first start. An analysis does not run without the engine.
 
 No model is selected in the shipped configuration. Choose both the `base` model
 (extraction and repair) and the `strong` model (framework analysis and review),

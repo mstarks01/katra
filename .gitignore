@@ -22,3 +22,4 @@ htmlcov/
 
 # The build output of the image decoder.
 image_decoder/target/
+rule_engine/target/

@@ -1034,6 +1034,22 @@ Without Node or the bundle, a job with a `diagram` Source fails, and the
 service log names the two steps. A job with no diagram does not need the
 reader.
 
+#### The rule engine step
+
+The service runs the STRIDE rules in the rule engine, a Rust program (ADR 0187).
+Before you start the service, install Rust from [rustup](https://rustup.rs) and a
+C linker, `cc`. Then build the engine, as a user that can write to the directory of
+the installed package:
+
+```bash
+python -m katra.build_rule_engine
+```
+
+The command installs the Rust release that `rule_engine/rust-toolchain.toml` pins
+and builds the crates that `Cargo.lock` locks. Run it again after each update of
+Katra. Without the engine, the service does not start, and the error names this
+command.
+
 ### The startup
 
 The service starts in this order, and a failure at a step stops the startup:

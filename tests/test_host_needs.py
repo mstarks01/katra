@@ -13,9 +13,9 @@ from typing import get_args
 
 import pytest
 
-from katra import diagrams, host_needs, images, sandbox, sandbox_runner
+from katra import cargo_build, diagrams, host_needs, sandbox, sandbox_runner
+from katra.cargo_build import NO_CARGO, BuildFault
 from katra.host_needs import FIXES, Need, fix_list, shows_network_fault
-from katra.images import NO_CARGO, BuildFault
 from tests.test_settings_save import App
 from webapp import main
 from webapp.cell import DECODER_NOT_BUILT, MODEL_READS_NO_IMAGE, images_off
@@ -66,12 +66,13 @@ def fresh_kernel_check():
 
 @pytest.fixture
 def host(monkeypatch, tmp_path):
-    """A host where the diagram reader and the image decoder are missing, and
+    """A host where the diagram reader and the Rust programs are missing, and
     a fake check of each need. ``host.unmet`` holds the needs that are not
     met; each other need is met."""
 
     fake = SimpleNamespace(unmet=set())
     monkeypatch.setattr(main, "DECODER", tmp_path / "decoder")
+    monkeypatch.setattr(main, "RULE_ENGINE", tmp_path / "engine")
     monkeypatch.setattr(main, "reader_fault", lambda: "the reader is not installed")
     monkeypatch.setattr(
         main,
@@ -80,8 +81,8 @@ def host(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(
         main,
-        "build_decoder",
-        lambda: BuildFault(
+        "build_program",
+        lambda *_: BuildFault(
             "cargo build failed",
             NETWORK_OUTPUTS["cargo"] if "network" in fake.unmet else NO_LINKER_OUTPUT,
         ),
@@ -104,10 +105,10 @@ def host(monkeypatch, tmp_path):
 
 
 def _start_warning(caplog) -> str | None:
-    """The warning of :func:`main.prepare_parsers` that names the needs, or
+    """The warning of :func:`main.prepare_programs` that names the needs, or
     ``None`` where it logs none."""
     with caplog.at_level(logging.WARNING, logger="webapp"):
-        main.prepare_parsers()
+        main.prepare_programs()
     found = [r.getMessage() for r in caplog.records if "Do each fix" in r.getMessage()]
     assert len(found) <= 1
     return found[0] if found else None
@@ -129,7 +130,8 @@ class TestTheStartWarning:
     def test_all_needs_are_named_in_order_in_one_message(self, host, caplog):
         host.unmet = set(get_args(Need))
         assert _start_warning(caplog) == (
-            "image upload and the diagram reader are off. " + fix_list(get_args(Need))
+            "image upload, the diagram reader and analysis are off. "
+            + fix_list(get_args(Need))
         )
 
     def test_a_host_that_meets_each_need_gets_no_message(self, host, caplog):
@@ -139,14 +141,15 @@ class TestTheStartWarning:
     def test_a_built_decoder_and_a_reading_reader_need_nothing(
         self, host, monkeypatch, caplog
     ):
-        """The container image holds a decoder and no cargo. The start logs
+        """The container image holds the programs and no cargo. The start logs
         only the line of the reader's limits."""
         host.unmet = {"rustup", "linker", "node", "network"}
         main.DECODER.touch()
-        monkeypatch.setattr(main, "build_decoder", lambda: NO_CARGO)
+        main.RULE_ENGINE.touch()
+        monkeypatch.setattr(main, "build_program", lambda *_: NO_CARGO)
         monkeypatch.setattr(main, "reader_fault", lambda: None)
         with caplog.at_level(logging.INFO, logger="webapp"):
-            main.prepare_parsers()
+            main.prepare_programs()
         assert [record.getMessage() for record in caplog.records] == [
             host_needs.reader_status()
         ]
@@ -287,15 +290,15 @@ class TestTheChecks:
         monkeypatch.setenv("CARGO_HOME", str(tmp_path))
         (tmp_path / "bin").mkdir()
         (tmp_path / "bin" / "cargo").touch()
-        assert not images.rustup_installed()
+        assert not cargo_build.rustup_installed()
         (tmp_path / "bin" / "rustup").touch()
-        assert images.rustup_installed()
+        assert cargo_build.rustup_installed()
 
     def test_a_distribution_s_cargo_is_not_rustup_s(self, monkeypatch, tmp_path):
         monkeypatch.setenv("CARGO_HOME", str(tmp_path / "none"))
         (tmp_path / "cargo").touch()
         monkeypatch.setattr(shutil, "which", lambda name: str(tmp_path / "cargo"))
-        assert not images.rustup_installed()
+        assert not cargo_build.rustup_installed()
 
     def test_the_install_gives_the_output_of_the_failed_step(self, monkeypatch):
         def fail(argv, **kwargs):

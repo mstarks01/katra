@@ -113,25 +113,30 @@ import logging.config
 import os
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fastapi import Depends, FastAPI, Request
 
 from katra import ConfigError
 from katra.account_model import session_timeouts
+from katra.cargo_build import NO_CARGO, build_program
 from katra.diagrams import install_reader, reader_fault
 from katra.host_needs import (
     Need,
+    build_needs,
     diagram_needs,
     image_needs,
     reader_status,
     start_warning,
 )
 from katra.image_reading import Decoder
-from katra.images import DECODER, NO_CARGO, build_decoder, decode_image
+from katra.images import DECODER, decode_image
+from katra.install_paths import DEFAULT_IMAGE_DECODER_DIR, DEFAULT_RULE_ENGINE_DIR
 from katra.log_lines import LOG_CONFIG, BrandLines, RequestIds
 from katra.network import HSTS, NetworkSettings, network_settings
 from katra.rate_limit import RateLimiter
+from katra.rego_rules import RULE_ENGINE, RULE_ENGINE_FLAGS
 from katra.secret_key import load_keys
 from katra.source_requests import SourceRequests
 from katra.store_backends import store_lifespan
@@ -348,14 +353,17 @@ def create_app(
     return app
 
 
-def prepare_parsers() -> None:
+def prepare_programs() -> None:
     """Log the limits of the diagram reader on this host, prepare the
-    diagram reader and the image decoder, then log one warning that names
-    each unmet need of the host with its fix, where one is not met."""
+    diagram reader, the image decoder and the rule engine, then log one warning
+    that names each unmet need of the host with its fix, where one is not met."""
     logger.info("%s", reader_status())
-    diagrams = prepare_diagram_reader()
-    images = prepare_image_decoder()
-    if warning := start_warning(images=images, diagrams=diagrams):
+    unmet = {
+        "image upload": prepare_image_decoder(),
+        "the diagram reader": prepare_diagram_reader(),
+        "analysis": prepare_rule_engine(),
+    }
+    if warning := start_warning(unmet):
         logger.warning("%s", warning)
 
 
@@ -379,35 +387,47 @@ def prepare_diagram_reader() -> tuple[Need, ...]:
 
 
 def prepare_image_decoder() -> tuple[Need, ...]:
-    """Build the image decoder where cargo is installed, so a decoder whose
-    source changed is built again (ADR 0167), and give the unmet needs of
-    image upload.
+    """Build the image decoder (:func:`_build`), and give the unmet needs of
+    image upload. The app starts also with no decoder, with image upload off."""
+    output = _build("image decoder", DEFAULT_IMAGE_DECODER_DIR, DECODER)
+    return image_needs(decoder_built=DECODER.is_file(), build_output=output)
+
+
+def prepare_rule_engine() -> tuple[Need, ...]:
+    """Build the rule engine (:func:`_build`), and give the unmet needs of its
+    build. With no engine, the Deployment does not build, so the app serves the
+    page that names the fault and runs no analysis (ADR 0187)."""
+    output = _build(
+        "rule engine", DEFAULT_RULE_ENGINE_DIR, RULE_ENGINE, *RULE_ENGINE_FLAGS
+    )
+    return build_needs(built=RULE_ENGINE.is_file(), build_output=output)
+
+
+def _build(name: str, folder: Path, program: Path, *flags: str) -> str:
+    """Build ``program`` where cargo is installed, so a program whose source
+    changed is built again (ADR 0167), and give the output of a build that
+    failed.
 
     Cargo builds only what changed. Where the build fails, it logs a warning
-    that names the reason, and it returns, so the app still starts: with the
-    decoder it has, or with image upload off. An install with a decoder and
-    no cargo, such as the container image, logs nothing.
+    that names the reason, and the app runs the program that it has, if any. An
+    install with a program and no cargo, such as the container image, logs
+    nothing.
     """
-    built = DECODER.is_file()
+    built = program.is_file()
     if not built:
-        logger.info("building the image decoder; a first build can take minutes")
-    fault = build_decoder()
-    if fault is not None and not (built and fault == NO_CARGO):
-        if built:
-            logger.warning(
-                "the image decoder did not build again, so the app runs the"
-                " decoder it has: %s",
-                fault.reason,
-            )
-        else:
-            logger.warning(
-                "the image decoder is not built, so image upload is off: %s",
-                fault.reason,
-            )
-    return image_needs(
-        decoder_built=DECODER.is_file(),
-        build_output="" if fault is None else fault.output,
-    )
+        logger.info("building the %s; a first build can take minutes", name)
+    fault = build_program(folder, program, *flags)
+    if fault is None:
+        return ""
+    if not built:
+        logger.warning("the %s is not built: %s", name, fault.reason)
+    elif fault != NO_CARGO:
+        logger.warning(
+            "the %s did not build again, so the app runs the one it has: %s",
+            name,
+            fault.reason,
+        )
+    return fault.output
 
 
 def server_config(app: FastAPI, network: NetworkSettings) -> Config:
@@ -455,7 +475,7 @@ if __name__ == "__main__":
         network.port,
         network.origin,
     )
-    prepare_parsers()
+    prepare_programs()
     # At Ctrl+C the server shuts down, then sends the signal again, which
     # ends the process as a KeyboardInterrupt. uvicorn.run() catches it too.
     with suppress(KeyboardInterrupt):

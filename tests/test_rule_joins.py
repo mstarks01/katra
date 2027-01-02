@@ -1,9 +1,8 @@
 """Each join of a rule, on each state of its scopes (ADR 0034).
 
-:data:`JOINS` holds the chains of each call of ``join_scopes`` in a **Framework
-Package**. The tests run the rule on a catalog of one chain, so a lead comes from
-that chain alone. ``tests/test_record_boundary_lints.py`` refuses a call with no
-row here.
+:data:`JOINS` holds the chains of each rule that joins facts of the catalog. The
+tests run the rule on a catalog of one chain, so a lead comes from that chain
+alone. A rule that joins facts and has no row here fails.
 """
 
 from __future__ import annotations
@@ -14,8 +13,9 @@ from typing import get_args
 import pytest
 
 from katra.assertions import ABSENT, AssertionCatalog, QualifierKind
+from katra.candidates import JoinedMatch
 from katra.frameworks import PACKAGES
-from katra.graph_api import ANY_SCOPE, AnyScope, FactScope, RecordGraph
+from katra.graph_api import FactScope, RecordGraph
 from katra.scopes import ChainState, ScopeEvidence, chain_state
 from tests.factories import valid_model
 from tests.test_catalog_properties import (
@@ -32,8 +32,6 @@ from tests.test_scopes import named
 Fact = tuple[str, str, str]
 Chain = tuple[Fact, ...]
 
-RULES = "katra.frameworks.stride.rules"
-
 IDENTIFIED: Fact = (CLERK, "represented-by", CUSTOMER)
 #: Each way in which a flow presents the credential.
 PRESENTED: tuple[Chain, ...] = (
@@ -41,16 +39,14 @@ PRESENTED: tuple[Chain, ...] = (
     (IDENTIFIED, (CLERK, "credential-presented", TOKEN)),
 )
 
-#: The chains of each join, by the definition that calls ``join_scopes`` and by
-#: the ID of the rule. A chain holds one fact for each step, in order.
-JOINS: dict[str, dict[str, tuple[Chain, ...]]] = {
-    f"{RULES}._second_factor_stated_absent": {
-        SECOND_FACTOR_RULE: (((LOGIN, "mfa-requirement", ABSENT),),),
-    },
-    f"{RULES}._principal_absences": {
-        SECOND_FACTOR_RULE: ((IDENTIFIED, (CLERK, "mfa-requirement", ABSENT)),),
-    },
-    f"{RULES}._presents_a_credential": {
+#: The chains of each join, by the ID of the rule. A chain holds one fact for each
+#: step, in order.
+JOINS: dict[str, tuple[Chain, ...]] = {
+    SECOND_FACTOR_RULE: (
+        ((LOGIN, "mfa-requirement", ABSENT),),
+        (IDENTIFIED, (CLERK, "mfa-requirement", ABSENT)),
+    ),
+    **{
         rule_id: tuple(
             (*presented, (TOKEN, predicate, value))
             for presented in PRESENTED
@@ -61,12 +57,7 @@ JOINS: dict[str, dict[str, tuple[Chain, ...]]] = {
 }
 
 #: Each chain of :data:`JOINS`, with the ID of its rule.
-CHAINS = [
-    (rule_id, chain)
-    for rules in JOINS.values()
-    for rule_id, chains in rules.items()
-    for chain in chains
-]
+CHAINS = [(rule_id, chain) for rule_id, chains in JOINS.items() for chain in chains]
 
 #: The evidence of the one lead that a chain of each state gives.
 LEAD_OF: dict[ChainState, list[ScopeEvidence]] = {
@@ -185,34 +176,18 @@ FACTS = sorted(
 
 
 @pytest.mark.parametrize("rule_id", RULE_OF)
-def test_a_rule_that_reads_two_predicates_has_a_chain(
-    monkeypatch: pytest.MonkeyPatch, rule_id: str
-) -> None:
-    """The predicates that a rule reads in every scope are those of its chains.
-    A rule with no chain reads one at most."""
+def test_a_rule_that_reads_two_predicates_has_a_chain(rule_id: str) -> None:
+    """The predicates that the leads of a rule rest on are those of its chains. A
+    rule with no chain rests on one at most."""
     joined = {
-        predicate
-        for held, chain in CHAINS
-        if held == rule_id
-        for _, predicate, _ in chain
+        predicate for chain in JOINS.get(rule_id, ()) for _, predicate, _ in chain
     }
-    read = set()
-    facts = RecordGraph.facts
+    graph = RecordGraph.of_projected(valid_model(), catalog(FACTS, [()] * len(FACTS)))
+    read = {
+        row.predicate
+        for hit in RULE_OF[rule_id].find_on_graph(graph)
+        if isinstance(hit, JoinedMatch)
+        for row in hit.joined.supported
+    }
 
-    def reading(
-        graph: RecordGraph,
-        subject: str,
-        predicate: str,
-        *,
-        scope: FactScope | AnyScope,
-    ) -> object:
-        if scope is ANY_SCOPE:
-            read.add(predicate)
-        return facts(graph, subject, predicate, scope=scope)
-
-    monkeypatch.setattr(RecordGraph, "facts", reading)
-    RULE_OF[rule_id].fire(
-        RecordGraph.of_projected(valid_model(), catalog(FACTS, [()] * len(FACTS)))
-    )
-
-    assert read == joined or (not joined and len(read) == 1)
+    assert read == joined or (not joined and len(read) <= 1)

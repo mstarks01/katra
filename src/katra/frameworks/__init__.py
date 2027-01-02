@@ -40,7 +40,7 @@ from pydantic import BaseModel
 
 from katra.assertions import REGISTRY, projection_fields
 from katra.bands import Band
-from katra.candidates import Rule
+from katra.candidates import Rule, generate_candidates
 from katra.capabilities import CAPABILITIES, CapabilityKey, lineage
 from katra.claims import (
     Claim,
@@ -53,7 +53,7 @@ from katra.claims import (
     UnknownRef,
 )
 from katra.errors import ConfigError
-from katra.graph_api import SystemGraph
+from katra.graph_api import SystemGraph, empty_graph
 from katra.markdown_loader import MarkdownFormatError, MarkdownLoader
 from katra.model_size import MAX_ELEMENTS
 from katra.model_tiers import (
@@ -1171,6 +1171,8 @@ def validate_package(package: FrameworkPackage, root: Path) -> None:
             f"framework package {package.name!r} is not well-formed: "
             + "; ".join(issues)
         )
+    # A rule that cannot run raises its own fault here, before any model call.
+    generate_candidates(empty_graph(), package.lanes, package.rules)
 
 
 def _declaration_issues(package: FrameworkPackage) -> list[str]:

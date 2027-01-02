@@ -1,0 +1,4 @@
+# The seven-day wait: cargo locks no release that is less than seven days old.
+# docs/agents/package-updates.md gives the rule and the form of an exception.
+[registry]
+global-min-publish-age = "7 days"

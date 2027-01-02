@@ -106,13 +106,11 @@ of a job (ADR 0179). Write a module that reads the facts of a job as follows.
 - **Name `SystemGraph` in a signature, not `RecordGraph`.** The plugin refuses
   a call of a consumer whose signature names `RecordGraph`. Where the protocol
   does not serve, name the function in `ADAPTER_SITES` with the reason.
-- **In a rule of a Framework Package, join facts with `join_scopes`.** Do not
-  read the scope of a fact, and do not use the truth value of a lookup with
-  `ANY_SCOPE` as a condition on another fact. The plugin refuses such a lookup
-  outside the definitions of `JOIN_SITES` and `EACH_SCOPE_SITES`. For a new
-  join, add the definition and its count of lookups to `JOIN_SITES`, and add
-  its chains to `JOINS` of `tests/test_rule_joins.py`. For a rule that reads one
-  fact, add the definition to `EACH_SCOPE_SITES` with the reason (ADR 0034).
+- **In a rule of a Framework Package, name the facts of a join and do not join
+  them.** Give the chains as `joins` of the lead in `rules.rego`, and
+  `katra.rego_rules` joins them with `join_scopes`. Add the chains to `JOINS` of
+  `tests/test_rule_joins.py`. In the Python of a package, the plugin refuses each
+  lookup of a fact in every scope (ADR 0034).
 - **Give a new member of the API its specification first.** Write in the
   docstring of the member what it gives, so that a second implementation can
   give the same answer from the docstring alone (ADR 0179, section 2). Then

@@ -27,6 +27,7 @@ on:
       - frameworks/**
       - image_decoder/**
       - prompts/**
+      - rule_engine/**
       - tests/__init__.py
       - tests/factories.py
       - tests/image_checks.py
@@ -49,6 +50,7 @@ on:
       - frameworks/**
       - image_decoder/**
       - prompts/**
+      - rule_engine/**
       - tests/__init__.py
       - tests/factories.py
       - tests/image_checks.py

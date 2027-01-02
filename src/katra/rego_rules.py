@@ -1,0 +1,399 @@
+"""The Candidate rules of a **Framework Package** that are in Rego (ADR 0187).
+
+A rule folder holds two files. ``rules.rego`` holds the condition of each rule,
+and ``rules.toml`` holds its lane and its texts. :func:`load_rules` makes them
+into :class:`~katra.candidates.Rule` values, so each reader of a rule reads one
+shape.
+
+**A rule folder is untrusted**, also the folder of a framework that katra ships.
+Each check here and in ``rule_engine/src/allow.rs`` names what katra accepts and
+refuses all else: the files and their sizes, the schema of ``rules.toml``, the
+parts of Rego, and each element, fact and number of an answer. So a folder can
+hide or invent leads of its own framework, and it can do nothing else.
+
+The program of ``rule_engine/`` evaluates the rules of one framework on the
+document of one graph (:mod:`katra.rule_input`), once for each framework and each
+graph. It runs under the sandbox of :mod:`katra.sandbox` with no environment, and
+as a plain process where the kernel of the host accepts no filter. Python joins
+the scopes of the facts that a lead rests on (:func:`~katra.scopes.join_scopes`)
+and writes their texts.
+
+**A rule that cannot answer stops the work.** Each fault raises
+:class:`RuleFault`, and none reads as "no leads". The package gate runs each
+rule on an empty graph, so an install with no engine fails at its start.
+
+``python -m katra.build_rule_engine`` builds the engine.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import stat
+import sys
+import tomllib
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from functools import cache, partial
+from itertools import chain
+from pathlib import Path
+from subprocess import TimeoutExpired
+from typing import Annotated, Any, Literal
+from weakref import WeakKeyDictionary
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+)
+
+from katra import graph_api
+from katra.assertions import PredicateName, graph_subject_type
+from katra.candidates import (
+    JoinedFacts,
+    JoinedMatch,
+    Rule,
+    clip_fact,
+    fact_text,
+    facts_text,
+)
+from katra.errors import ConfigError
+from katra.free_text import free_text_fault
+from katra.graph_api import SettledFacts, SystemGraph, graph_element_nodes
+from katra.host_needs import kernel_accepts_limits
+from katra.install_paths import DEFAULT_RULE_ENGINE_DIR
+from katra.model_size import MAX_ELEMENTS
+from katra.rule_input import document
+from katra.sandbox import Parser
+from katra.sandbox_runner import OutputTooLarge, RunLimits, run
+from katra.scopes import ScopedStep, ScopeJoin, join_scopes
+
+__all__ = ["RULE_ENGINE", "RULE_ENGINE_FLAGS", "RuleFault", "load_rules"]
+
+#: The program that the build writes in ``rule_engine/``.
+RULE_ENGINE = DEFAULT_RULE_ENGINE_DIR / "target" / "release" / "katra-rule-engine"
+
+#: The flags of the build. A static program opens no file at its start, and its
+#: filter refuses each open. Other systems have no filter and no static build.
+RULE_ENGINE_FLAGS = (
+    ("-C", "target-feature=+crt-static") if sys.platform == "linux" else ()
+)
+
+NOT_BUILT = (
+    "the rule engine is not built; run: python -m katra.build_rule_engine"
+    " (this needs Rust from https://rustup.rs)"
+)
+
+#: The longest wait for the leads of one graph, and the most bytes of them and
+#: of an error. The largest graph that the service admits takes less than 1 s and
+#: gives less than 1 MB.
+LIMITS = RunLimits(seconds=30, stdout=4 * 1024**2, stderr=65_536)
+
+#: The files of a rule folder, and the most bytes of each one.
+RULE_FILES = frozenset({"rules.rego", "rules.toml"})
+MAX_FILE_BYTES = 65_536
+
+#: The most facts that the texts of the leads of one graph can read, each one
+#: counted for each text and each lead, and the most characters of these leads
+#: together. They bound the time and the memory of Python for an answer. A rule
+#: folder at the first limit measured 2 to 5 s. The worst graph that the service
+#: admits measured 3.5 million facts and 0.75 million characters with the rules of
+#: STRIDE.
+MAX_FACT_READS = 5_000_000
+MAX_LEAD_CHARS = 20_000_000
+
+logger = logging.getLogger(__name__)
+
+
+class RuleFault(ConfigError):
+    """An install fault: the rules of a framework do not load or do not run."""
+
+
+Slug = Annotated[str, Field(pattern=r"^[a-z][a-z0-9]*([_-][a-z0-9]+)*$", max_length=80)]
+
+
+def _free_text(text: str) -> str:
+    """``text`` where the free-text rule admits it
+    (:func:`~katra.free_text.free_text_fault`)."""
+    if fault := free_text_fault(text):
+        raise ValueError(f"a text {fault}")
+    return text
+
+
+#: A text that a person or a model reads. It is one line of printable characters,
+#: in any language, with no address.
+Line = Annotated[str, Field(min_length=1, max_length=600), AfterValidator(_free_text)]
+
+
+class FactText(BaseModel):
+    """One fact of a lead that code writes from the catalog facts that the lead
+    rests on. ``of`` names their predicates, and with none it is each fact."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key: Slug
+    form: Literal["words", "basis", "value", "subject"]
+    of: frozenset[PredicateName] = frozenset()
+
+
+class RuleText(BaseModel):
+    """The row of one rule in ``rules.toml``. ``facts`` names each fact that the
+    rule gives, and ``words`` each text that it writes itself."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    lane: Slug
+    question: Line
+    effect: Line
+    informed_by: frozenset[PredicateName]
+    facts: frozenset[Slug] = frozenset()
+    words: frozenset[Slug] = frozenset()
+    texts: tuple[FactText, ...] = ()
+
+
+#: The places of the facts of one step in
+#: :meth:`~katra.graph_api.SystemGraph.observations`.
+Step = Annotated[tuple[int, ...], Field(min_length=1)]
+#: The joins of a lead, each as its steps. :data:`~katra.candidates.MAX_OPEN_CHARS`
+#: holds the texts of three steps.
+Joins = tuple[Annotated[tuple[Step, ...], Field(min_length=1, max_length=3)], ...]
+
+#: A number is a count of elements. Python joins a list of texts with commas.
+Value = bool | Annotated[int, Field(ge=0, le=MAX_ELEMENTS)] | str | tuple[str, ...]
+
+
+class Lead(BaseModel):
+    """One lead as a rule in Rego gives it. ``facts`` holds one fact in each
+    object. The lead rests on ``joins`` and then on those that ``shared`` names
+    by their two keys in :attr:`Answer.shared_joins`."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    elements: tuple[str, ...] = Field(min_length=1, max_length=MAX_ELEMENTS)
+    facts: tuple[dict[str, Value], ...] = ()
+    joins: Joins = ()
+    shared: tuple[tuple[str, str], ...] = Field(default=(), max_length=1)
+
+
+class Answer(BaseModel):
+    """What the engine gives for one graph: the leads of each rule by rule ID,
+    and the joins that many leads share. A rule gives at most as many leads as a
+    model can have elements."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    leads: dict[str, Annotated[tuple[Lead, ...], Field(max_length=MAX_ELEMENTS)]]
+    shared_joins: dict[str, dict[str, Joins]]
+
+
+_ROWS: TypeAdapter[dict[Slug, RuleText]] = TypeAdapter(
+    Annotated[dict[Slug, RuleText], Field(max_length=100)]
+)
+
+#: The text of each ``form`` of a :class:`FactText`.
+_FORMS: Mapping[str, Callable[[Sequence[graph_api.Observation]], str]] = {
+    "words": lambda rows: facts_text(map(fact_text, rows)),
+    "basis": lambda rows: _each(row.basis for row in rows),
+    "value": lambda rows: _each(row.value for row in rows),
+    # The type of a subject with no Element ID is the prefix of its ID.
+    "subject": lambda rows: _each(
+        graph_subject_type(row.subject) or row.subject.partition(":")[0] for row in rows
+    ),
+}
+
+
+def _each(values: Iterator[str]) -> str:
+    """Each of ``values`` once, in sorted order."""
+    return ", ".join(sorted(set(values)))
+
+
+def load_rules(framework: str, folder: Path) -> tuple[Rule, ...]:
+    """The rules of ``framework`` in ``folder``, in the order of ``rules.toml``."""
+    try:
+        files = _read(folder)
+        rules = files["rules.rego"]
+        rows = _ROWS.validate_python(tomllib.loads(files["rules.toml"]))
+    except (OSError, ValueError, RecursionError) as exc:
+        raise RuleFault(f"the rules of {framework} do not load: {exc}"[:1000]) from None
+    # A graph does not change, and an entry goes with its graph.
+    held: WeakKeyDictionary[SystemGraph, dict[str, list[JoinedMatch]]] = (
+        WeakKeyDictionary()
+    )
+
+    def find(rule_id: str, graph: SystemGraph) -> Iterator[JoinedMatch]:
+        if graph not in held:
+            try:
+                held[graph] = _evaluate(framework, rules, rows, graph)
+            except RuleFault as exc:
+                raise RuleFault(f"the rules of {framework} do not run: {exc}") from None
+        return iter(held[graph][rule_id])
+
+    return tuple(
+        Rule(
+            rule_id=rule_id,
+            lane=row.lane,
+            question=row.question,
+            find_on_graph=partial(find, rule_id),
+            effect=row.effect,
+            informed_by=row.informed_by,
+        )
+        for rule_id, row in rows.items()
+    )
+
+
+def _read(folder: Path) -> dict[str, str]:
+    """The text of each file of ``folder``, which holds :data:`RULE_FILES` and
+    nothing else, as regular files and no links."""
+    found = {path.name for path in folder.iterdir()}
+    if folder.is_symlink() or found != RULE_FILES:
+        raise ValueError(f"the folder holds {sorted(found)}, not {sorted(RULE_FILES)}")
+    texts = {}
+    for name in RULE_FILES:
+        # A pipe opens at once with O_NONBLOCK, so the check of its type runs.
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        with open(os.open(folder / name, flags), "rb") as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                raise ValueError(f"{name} is not a regular file")
+            data = file.read(MAX_FILE_BYTES + 1)
+        if len(data) > MAX_FILE_BYTES:
+            raise ValueError(f"{name} has more than {MAX_FILE_BYTES} bytes")
+        texts[name] = data.decode()
+    return texts
+
+
+def _evaluate(
+    framework: str, rules: str, rows: Mapping[str, RuleText], graph: SystemGraph
+) -> dict[str, list[JoinedMatch]]:
+    """What each rule of the text ``rules`` finds on ``graph``, by rule ID."""
+    read = document(graph)
+    request = json.dumps({"rules": rules, "input": read}).encode()
+    try:
+        found = Answer.model_validate_json(_run(framework, request))
+    except ValidationError as exc:
+        # A place can hold a key of the answer, and so a text of the model.
+        faults = sorted({one["type"] for one in exc.errors()})
+        raise RuleFault(f"the answer does not match its schema: {faults}") from None
+    if found.leads.keys() != rows.keys():
+        missing = sorted(rows.keys() - found.leads.keys())
+        extra = len(found.leads.keys() - rows.keys())
+        raise RuleFault(
+            f"rules.rego and rules.toml name other rules: rules.rego gives no"
+            f" {missing}, and {extra} that rules.toml does not name"[:500]
+        )
+    observations = graph.observations()
+    elements = {node.id for node in graph_element_nodes(graph)}
+    texts = set(_texts(read))
+    places = {
+        row["id"]
+        for held in read["facts"].values()
+        for listed in held.values()
+        for row in listed
+    }
+
+    @cache
+    def step(rests: tuple[int, ...]) -> ScopedStep:
+        if not places.issuperset(rests):
+            raise RuleFault("a lead rests on a fact that its document does not hold")
+        return ScopedStep.of(SettledFacts(tuple(observations[one] for one in rests)))
+
+    def join(steps: tuple[tuple[int, ...], ...]) -> ScopeJoin:
+        return join_scopes(*map(step, steps))
+
+    # Once for each pair of keys, because many flows can share one.
+    @cache
+    def shared(why: str, element: str) -> JoinedFacts:
+        joins = found.shared_joins.get(why, {}).get(element)
+        if joins is None:
+            raise RuleFault("a lead names shared joins that the answer does not hold")
+        return JoinedFacts.of(map(join, joins))
+
+    def shown(value: Value, words: frozenset[str]) -> bool | int | str:
+        if isinstance(value, int):
+            return value
+        listed = (value,) if isinstance(value, str) else value
+        if not (texts | words).issuperset(listed):
+            raise RuleFault("a fact holds a text that its document does not hold")
+        return clip_fact(", ".join(listed))
+
+    reads = chars = 0
+
+    def match(rule_id: str, row: RuleText, lead: Lead) -> JoinedMatch | None:
+        nonlocal reads, chars
+        given = {key: value for fact in lead.facts for key, value in fact.items()}
+        if not elements.issuperset(lead.elements):
+            raise RuleFault(f"{rule_id} names an element that is not in the graph")
+        if not row.facts.issuperset(given):
+            raise RuleFault(f"{rule_id} gives a fact that rules.toml does not name")
+        joined = JoinedFacts.of(map(join, lead.joins))
+        for keys in lead.shared:
+            joined += shared(*keys)
+        if (lead.joins or lead.shared) and joined.evidence is None:
+            return None  # The scopes of the facts exclude each other.
+        reads += len(joined.supported) * (1 + len(row.texts))
+        if reads > MAX_FACT_READS:
+            raise RuleFault("the texts of the leads read too many facts")
+        facts = {key: shown(value, row.words) for key, value in given.items()}
+        for text in row.texts:
+            used = [
+                fact
+                for fact in joined.supported
+                if not text.of or fact.predicate in text.of
+            ]
+            if used:
+                facts[text.key] = _FORMS[text.form](used)
+        compared = (text for one in joined.compared for text in one.facts)
+        shows = chain(lead.elements, map(str, facts.values()), compared)
+        chars += len(row.question) + len(row.effect) + sum(map(len, shows))
+        if chars > MAX_LEAD_CHARS:
+            raise RuleFault("the leads hold too many characters")
+        return JoinedMatch(lead.elements, facts, joined)
+
+    return {
+        rule_id: [
+            hit for lead in found.leads[rule_id] if (hit := match(rule_id, row, lead))
+        ]
+        for rule_id, row in rows.items()
+    }
+
+
+def _texts(value: Any) -> Iterator[str]:
+    """Each text that the JSON ``value`` holds as a value."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict | list):
+        for held in value.values() if isinstance(value, dict) else value:
+            yield from _texts(held)
+
+
+@cache
+def _parser() -> Parser | None:
+    """The sandbox row of the engine, or ``None`` where the kernel of this host
+    accepts no filter. The first evaluation of the process decides it, at the
+    start of the service, so a later fault of the filter is a fault."""
+    if kernel_accepts_limits("rule-engine"):
+        return "rule-engine"
+    logger.warning(
+        "the rule engine runs with no sandbox, because the kernel does not accept"
+        " the seccomp filter, which needs x86_64 Linux"
+    )
+    return None
+
+
+def _run(framework: str, request: bytes) -> bytes:
+    """The answer of the engine to ``request``."""
+    try:
+        done = run(_parser(), [str(RULE_ENGINE), framework], request, LIMITS, env={})
+    except FileNotFoundError:
+        raise RuleFault(NOT_BUILT) from None
+    except (OSError, TimeoutExpired, OutputTooLarge) as exc:
+        raise RuleFault(f"the engine gave no answer: {type(exc).__name__}") from None
+    if done.returncode:
+        # The launcher, and not the runner, finds that the program is missing.
+        if not RULE_ENGINE.is_file():
+            raise RuleFault(NOT_BUILT)
+        reason = done.stderr.decode(errors="replace").strip()[-500:]
+        raise RuleFault(f"the engine failed: {reason}")
+    return done.stdout

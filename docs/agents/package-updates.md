@@ -9,6 +9,7 @@ katra locks the packages of three languages. Each lock file has one settings fil
 | `uv.lock` | `pyproject.toml` | `exclude-newer` |
 | `diagram_reader/package-lock.json` | `diagram_reader/.npmrc` | `min-release-age` |
 | `image_decoder/Cargo.lock` | `image_decoder/.cargo/config.toml` | `global-min-publish-age` |
+| `rule_engine/Cargo.lock` | `rule_engine/.cargo/config.toml` | `global-min-publish-age` |
 
 ## The seven-day wait
 
@@ -37,15 +38,17 @@ date, so `uv sync --locked` gives the same answer on each day.
 
 ## Update one package
 
-1. Look for the package in `pyproject.toml`, `diagram_reader/package.json` or
-   `image_decoder/Cargo.toml`. If the file pins an exact version, change the
-   version there. The commands below stay inside that requirement.
+1. Look for the package in `pyproject.toml`, `diagram_reader/package.json`,
+   `image_decoder/Cargo.toml` or `rule_engine/Cargo.toml`. If the file pins an
+   exact version, change the version there. The commands below stay inside that
+   requirement.
 2. Lock the new version:
 
    ```sh
    uv lock --upgrade-package <name>
    (cd diagram_reader && npx npm@11.21.3 update <name> --package-lock-only --ignore-scripts)
    (cd image_decoder && cargo update <name>)
+   (cd rule_engine && cargo update <name>)
    ```
 
 Use that npm release, and not the npm of Node 22. npm reads `min-release-age`

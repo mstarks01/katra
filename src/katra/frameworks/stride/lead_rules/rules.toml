@@ -1,0 +1,436 @@
+# What a person reads about each Candidate rule of STRIDE, by its rule ID. The
+# conditions of a rule are in `rules.rego`, under the same ID. The order of the
+# rules here is their order in a lane.
+#
+# - `question` is what the rule asks the lane agent.
+# - `effect` says what an answer about a fact that the rule reads informs, as the
+#   early list shows it to the owner.
+# - `informed_by` names the predicates whose fact bears on the finding of the rule
+#   (ADR 0117). The early list ranks a question kind from it.
+# - `facts` names each fact that the condition gives, and `words` each text that it
+#   writes itself.
+# - `texts` says which facts of a lead show the facts of the catalog that the lead
+#   rests on. `form` is the text, and `of` names the predicates, or is absent for
+#   each fact. A lead leaves out a text with no fact.
+
+[spoofing-unverified-boundary-auth]
+lane = "spoofing"
+question = """
+This flow crosses a trust boundary and states no verified caller identity. Who in the \
+source zone can originate it, and as whom would the destination treat them?"""
+effect = """
+Informs whether the analysis reports that a caller across this boundary can pose as \
+another party."""
+informed_by = ["provenance-sender", "reachability-named-callers"]
+facts = [
+  "authentication",
+  "authentication_state",
+  "crossing_decided",
+  "destination_zone",
+  "destination_zone_assumed",
+  "source_zone",
+  "source_zone_assumed",
+]
+
+[spoofing-unverified-external-caller]
+lane = "spoofing"
+question = """
+An external system originates this flow and its authentication is unverified. Can \
+anyone who learns the endpoint impersonate that party, and what does the receiver do \
+with the events?"""
+effect = """
+Informs whether the analysis reports that someone can pose as this external system."""
+informed_by = ["provenance-sender", "reachability-named-callers"]
+facts = ["authentication", "authentication_state", "source_kind"]
+
+[spoofing-second-factor-stated-absent]
+lane = "spoofing"
+question = """
+The sources say this interaction needs no second factor, and the graph shows the one \
+it does use. What can an attacker who holds that single factor do, and what would a \
+second one have stopped?"""
+effect = """
+Informs whether the analysis reports what a holder of one sign-in factor can do."""
+informed_by = []
+facts = ["authentication", "authentication_state"]
+texts = [
+  { key = "second_factor", form = "value", of = ["mfa-requirement"] },
+  { key = "second_factor_basis", form = "basis", of = ["mfa-requirement"] },
+  { key = "second_factor_subject", form = "subject", of = ["mfa-requirement"] },
+  { key = "second_factor_stated", form = "words", of = ["mfa-requirement"] },
+  { key = "identified", form = "words", of = ["represented-by"] },
+]
+
+[spoofing-origin-stated-unverified]
+lane = "spoofing"
+question = """
+The sources say the receiver of this flow does not check who supplied what it takes. \
+Who else can supply it, and as whose does the receiver then treat what arrives?"""
+effect = """
+Informs whether the analysis reports that another party can supply what this receiver \
+takes."""
+informed_by = ["provenance-sender"]
+texts = [
+  { key = "stated", form = "words" },
+  { key = "basis", form = "basis" },
+]
+
+[spoofing-standing-credential]
+lane = "spoofing"
+question = """
+The sources say a credential this flow presents stays valid: it is not rotated, does \
+not expire, or cannot be withdrawn. Who could come to hold it, and for how long could \
+they act as its owner?"""
+effect = """
+Informs whether the analysis reports the risk of a credential that stays valid."""
+informed_by = ["security-configuration-secret-store"]
+texts = [
+  { key = "stated", form = "words", of = ["credential-rotation", "credential-expiry", "credential-revocation"] },
+  { key = "basis", form = "basis", of = ["credential-rotation", "credential-expiry", "credential-revocation"] },
+  { key = "presented", form = "words", of = ["credential-presented"] },
+  { key = "presented_basis", form = "basis", of = ["credential-presented"] },
+  { key = "identified", form = "words", of = ["represented-by"] },
+]
+
+[tampering-unprotected-transit-crossing]
+lane = "tampering"
+question = """
+This flow crosses a trust boundary with no verified transport protection. What could \
+an on-path attacker alter in it, and what acts on the altered data?"""
+effect = """
+Informs whether the analysis reports that an attacker on the path can change this \
+flow."""
+informed_by = ["provenance-integrity"]
+facts = [
+  "crossing_decided",
+  "destination_zone",
+  "destination_zone_assumed",
+  "encryption_in_transit",
+  "encryption_state",
+  "protocol",
+  "source_zone",
+  "source_zone_assumed",
+]
+
+[tampering-unverified-write-to-store]
+lane = "tampering"
+question = """
+This flow may write into a data store without a verified caller identity — read \
+`operations` for what the model says it carries, and treat `unknown` as a question \
+rather than as a write. What can be written, and what downstream reader trusts what it \
+finds there?"""
+effect = """
+Informs whether the analysis reports writes to this store that no caller check stops."""
+informed_by = ["authorization-scope-checks-each-request"]
+facts = [
+  "authentication",
+  "authentication_state",
+  "data_classification",
+  "operations",
+]
+
+[tampering-signature-stated-unverified]
+lane = "tampering"
+question = """
+The sources say the receiver of this flow does not check who signed what it takes. Who \
+can substitute or alter it before it arrives, and what runs or trusts it afterwards?"""
+effect = """
+Informs whether the analysis reports that someone can replace what this receiver runs \
+or trusts."""
+informed_by = ["provenance-integrity", "provenance-sender"]
+texts = [
+  { key = "stated", form = "words" },
+  { key = "basis", form = "basis" },
+]
+
+[tampering-content-stated-unvalidated]
+lane = "tampering"
+question = """
+The sources say the receiver of this flow does not check the contents of what it \
+takes, beyond their format. Who can put well-formed but false values into it, and what \
+acts on them?"""
+effect = """
+Informs whether the analysis reports false values that pass the format check."""
+informed_by = ["content-validation-encodes", "content-validation-validates"]
+texts = [
+  { key = "stated", form = "words" },
+  { key = "basis", form = "basis" },
+]
+
+[repudiation-unattributable-action]
+lane = "repudiation"
+question = """
+An unverified caller acts on an element holding a graded asset. What record names the \
+actor, and would it survive a dispute?"""
+effect = """
+Informs whether the analysis reports actions that no record ties to an actor."""
+informed_by = ["audit-evidence-record-protected", "record-attribution"]
+facts = ["authentication", "authentication_state", "destination_assets"]
+
+[repudiation-shared-credential]
+lane = "repudiation"
+question = """
+The sources say more than one principal holds a credential this flow presents. Could \
+the record name which holder acted, and who could deny an action taken with it?"""
+effect = """
+Informs whether the analysis reports actions that a shared credential hides."""
+informed_by = ["record-attribution"]
+texts = [
+  { key = "stated", form = "words", of = ["credential-sharing"] },
+  { key = "basis", form = "basis", of = ["credential-sharing"] },
+  { key = "presented", form = "words", of = ["credential-presented"] },
+  { key = "presented_basis", form = "basis", of = ["credential-presented"] },
+  { key = "identified", form = "words", of = ["represented-by"] },
+]
+
+[repudiation-record-names-intermediary]
+lane = "repudiation"
+question = """
+The sources say this component's records name only the component that passed a request \
+on, or keep none. Which principal could deny an action here, and what else would \
+contradict them?"""
+effect = """
+Informs whether the analysis reports records that name only the component in between."""
+informed_by = ["audit-evidence-record-protected"]
+texts = [
+  { key = "stated", form = "words" },
+  { key = "basis", form = "basis" },
+]
+
+[information-disclosure-unprotected-sensitive-transit]
+lane = "information-disclosure"
+question = """
+This flow has no verified transport protection and an endpoint holds a graded asset. \
+Who can observe the channel, and what exactly would they read?"""
+effect = """
+Informs whether the analysis reports that an observer can read this flow."""
+informed_by = [
+  "data-exposure-minimal-fields",
+  "security-configuration-cookies",
+  "security-configuration-cross-origin",
+  "security-configuration-headers",
+]
+facts = ["assets_in_transit", "encryption_in_transit", "encryption_state"]
+
+[information-disclosure-destination-stated-unverified]
+lane = "information-disclosure"
+question = """
+The sources say the sender of this flow does not check that it reaches the right \
+place. Who could receive it instead, and what would they read?"""
+effect = "Informs whether the analysis reports delivery to the wrong party."
+informed_by = ["destination"]
+texts = [
+  { key = "stated", form = "words" },
+  { key = "basis", form = "basis" },
+]
+
+[information-disclosure-store-at-rest-unverified]
+lane = "information-disclosure"
+question = """
+This store states no verified protection at rest. Who reaches the storage layer \
+beneath the application, and what is in it?"""
+effect = """
+Informs whether the analysis reports access to the storage beneath this store."""
+informed_by = [
+  "physical-access",
+  "stored-copy-access-encrypted",
+  "stored-copy-access-restricted",
+  "stored-copy-integrity",
+]
+facts = [
+  "assets",
+  "data_classification",
+  "encryption_at_rest",
+  "encryption_state",
+]
+
+[information-disclosure-store-readers]
+lane = "information-disclosure"
+question = """
+Each element under `readers` reads this store through access it already holds. Each \
+element under `callers_of_unknown_operation` sends this store a flow whose operation \
+the sources do not state, so it is a reader only if that flow reads. Who else holds a \
+grant like a reader's, and what does compromising one of them expose?"""
+effect = """
+Informs whether the analysis reports what the readers of this store expose."""
+informed_by = ["data-exposure-clean-logs", "data-exposure-restricted-readers"]
+facts = ["assets", "callers_of_unknown_operation", "readers"]
+
+[denial-of-service-internet-exposed-process]
+lane = "denial-of-service"
+question = """
+This process is reachable from the internet. What does an unauthenticated request cost \
+it, and what else stalls when it saturates?"""
+effect = """
+Informs whether the analysis reports that requests from the internet can exhaust this \
+process."""
+informed_by = [
+  "capacity-limits-concurrency",
+  "capacity-limits-quota",
+  "capacity-limits-rate",
+  "capacity-limits-size",
+  "internet-exposure",
+  "reachability-named-callers",
+]
+facts = ["exposure", "inbound_flows", "reachable_elements"]
+
+[denial-of-service-shared-dependency]
+lane = "denial-of-service"
+question = """
+Several callers depend on this element. If it slows or stops, which of them fail, and \
+does anything shed load or degrade?"""
+effect = """
+Informs whether the analysis reports failures that spread from this shared element."""
+informed_by = [
+  "capacity-limits-concurrency",
+  "capacity-limits-quota",
+  "capacity-limits-rate",
+  "capacity-limits-size",
+  "failure-handling-alerts",
+  "failure-handling-fails-closed",
+  "failure-handling-recovers",
+]
+facts = ["assets", "distinct_callers", "inbound_flows"]
+
+[elevation-of-privilege-privilege-zone-crossing]
+lane = "elevation-of-privilege"
+question = """
+This flow crosses a privilege or tenant boundary; `direction` says whether it runs \
+into the named zone or out of it. Going in, what enforces the transition and what \
+would the caller command if nothing did? Coming out of a tenant zone, what does a \
+party we do not control reach on our side?"""
+effect = """
+Informs whether the analysis reports privilege gained across this boundary."""
+informed_by = [
+  "authorization-scope-checks-each-request",
+  "authorization-scope-checks-ownership",
+  "authorization-scope-least-privilege",
+]
+facts = [
+  "authentication",
+  "authentication_state",
+  "crossing_decided",
+  "destination_zone",
+  "destination_zone_assumed",
+  "destination_zone_kind",
+  "direction",
+  "source_zone",
+  "source_zone_assumed",
+  "source_zone_kind",
+  "zone",
+  "zone_kind",
+]
+words = ["into", "out-of"]
+
+[elevation-of-privilege-inbound-from-exposed-process]
+lane = "elevation-of-privilege"
+question = """
+An internet-facing process exercises authority across a boundary. What does whoever \
+compromises it inherit, and is that authority wider than the process's own job?"""
+effect = """
+Informs whether the analysis reports the authority an attacker gets from this process."""
+informed_by = [
+  "authorization-scope-least-privilege",
+  "code-execution",
+  "internet-exposure",
+  "update-process-scheduled",
+  "update-process-tested",
+  "update-process-vulnerability-alerts",
+]
+facts = [
+  "authentication",
+  "authentication_state",
+  "crossing_decided",
+  "destination_zone",
+  "destination_zone_assumed",
+  "source_exposure",
+  "source_zone",
+  "source_zone_assumed",
+]
+
+[spoofing-path-through-unplaced-element]
+lane = "spoofing"
+question = """
+This element is in no trust boundary. A flow comes in to it from `from_zone`, and a \
+flow goes out of it to `to_zone`. If it passes requests from one zone to the other, as \
+whom does the receiver in `to_zone` treat a caller in `from_zone`, and what checks who \
+is calling?"""
+effect = """
+Informs whether the analysis reports that a caller through this element can pose as \
+another party."""
+informed_by = ["network-membership", "provenance-sender", "reachability-named-callers"]
+facts = [
+  "crossing_decided",
+  "from_zone",
+  "from_zone_assumed",
+  "in_flow",
+  "out_flow",
+  "through",
+  "to_zone",
+  "to_zone_assumed",
+]
+
+[tampering-path-through-unplaced-element]
+lane = "tampering"
+question = """
+This element is in no trust boundary. A flow comes in to it from `from_zone`, and a \
+flow goes out of it to `to_zone`. If it passes requests from one zone to the other, \
+what can this element, or a caller in `from_zone`, change on the way, and what in \
+`to_zone` acts on the changed data?"""
+effect = """
+Informs whether the analysis reports that a party on the path through this element can \
+change what it carries."""
+informed_by = ["network-membership", "provenance-integrity"]
+facts = [
+  "crossing_decided",
+  "from_zone",
+  "from_zone_assumed",
+  "in_flow",
+  "out_flow",
+  "through",
+  "to_zone",
+  "to_zone_assumed",
+]
+
+[repudiation-path-through-unplaced-element]
+lane = "repudiation"
+question = """
+This element is in no trust boundary. A flow comes in to it from `from_zone`, and a \
+flow goes out of it to `to_zone`. If it passes requests from one zone to the other, \
+does the record in `to_zone` name the caller in `from_zone`, or only this element?"""
+effect = """
+Informs whether the analysis reports records that name only this element and not the \
+caller behind it."""
+informed_by = ["network-membership", "record-attribution"]
+facts = [
+  "crossing_decided",
+  "from_zone",
+  "from_zone_assumed",
+  "in_flow",
+  "out_flow",
+  "through",
+  "to_zone",
+  "to_zone_assumed",
+]
+
+[information-disclosure-path-through-unplaced-element]
+lane = "information-disclosure"
+question = """
+This element is in no trust boundary. A flow comes in to it from `from_zone`, and a \
+flow goes out of it to `to_zone`. If it passes requests from one zone to the other, \
+what in `to_zone` can a caller in `from_zone` read, and what can this element read on \
+the way?"""
+effect = """
+Informs whether the analysis reports what a caller, or this element, can read on the \
+path through it."""
+informed_by = ["network-membership", "reachability-named-callers"]
+facts = [
+  "crossing_decided",
+  "from_zone",
+  "from_zone_assumed",
+  "in_flow",
+  "out_flow",
+  "through",
+  "to_zone",
+  "to_zone_assumed",
+]

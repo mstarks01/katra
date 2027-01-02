@@ -103,15 +103,15 @@ the package ships, and record its SPDX identifier in `NPM_LICENSE_FROM_TEXT`.
 Where `node_modules` is absent, the lint fails and names the install step.
 
 `test_no_locked_crate_is_copyleft_and_each_states_a_license` applies the same
-tokens and the same `DECLARED_COPYLEFT` table to `image_decoder/Cargo.lock`.
-The container image ships the image decoder as a static binary that holds the
-code of its crates. The lint reads each licence from the `Cargo.toml` of the
-fetched crate under `$CARGO_HOME/registry/src/`, because the lock file states
-no licence. Where a crate is not fetched, the lint fails and names the fetch
-step. The `decoder` stage of the `Dockerfile` puts the licence files of each
-crate beside the binary in the image, and the copyright file of the Rust
-standard library, which also covers the musl libc that the static binary
-holds.
+tokens and the same `DECLARED_COPYLEFT` table to `image_decoder/Cargo.lock` and
+`rule_engine/Cargo.lock`. The container image ships the image decoder and the
+rule engine as static binaries that hold the code of their crates. The lint reads
+each licence from the `Cargo.toml` of the fetched crate under
+`$CARGO_HOME/registry/src/`, because the lock file states no licence. Where a
+crate is not fetched, the lint fails and names the fetch step. The `rust` stage
+of the `Dockerfile` puts the licence files of each crate in
+`/app/rust_licences/` of the image, and the copyright file of the Rust standard
+library, which also covers the musl libc that each static binary holds.
 
 ## When you vendor a file
 

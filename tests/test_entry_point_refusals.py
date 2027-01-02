@@ -169,6 +169,10 @@ SERVICE_ENTRY_POINTS: dict[str, str] = {
         "reads no setting: it profiles the constant REFERENCE_MODELS table"
         " against the pinned LiteLLM model map"
     ),
+    "katra.build_rule_engine": (
+        "reads no setting: it builds one program, and a build that fails writes"
+        " the output of cargo to stderr and exits with status 1"
+    ),
     "image_cuts": (
         "reads no setting: the image build runs it after uv sync, and it stops"
         " the build with FileNotFoundError where a listed path or a kept"

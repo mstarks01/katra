@@ -8,7 +8,7 @@ not get more layers or more size by an edit that nobody reads against them.
 
 The final stage holds seven layers, in this order: the base image, the
 system packages, the Node runtime, the Python dependencies, the diagram
-reader's bundle, the image decoder and the application code. The image
+reader's bundle, the two Rust programs and the application code. The image
 holds no ``node_modules``. A change to the code rebuilds only the last layer.
 The build stages install the locked dependencies. The final stage installs
 nothing and copies only the result of the build stages.
@@ -91,9 +91,9 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         ("WORKDIR /reader",),
     ),
     (
-        "decoder",
+        "rust",
         (
-            r"FROM rust:[0-9.]+-slim-bookworm@sha256:[0-9a-f]{64} AS decoder",
+            r"FROM rust:[0-9.]+-slim-bookworm@sha256:[0-9a-f]{64} AS rust",
             (
                 r"COPY image_decoder/Cargo\.toml image_decoder/Cargo\.lock"
                 r" image_decoder/rust-toolchain\.toml \./"
@@ -102,20 +102,35 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             r"COPY image_decoder/src/main\.rs image_decoder/src/lockdown\.rs src/",
             (
                 r"RUN cargo build --release --locked --bin katra-image-decoder"
-                r" && mkdir -p out/licences"
-                r" && cp target/x86_64-unknown-linux-musl/release"
-                r"/katra-image-decoder out/"
-                r" && mkdir -p out/licences/rust-std"
+                r" && install -D -t"
+                r" /out/image_decoder/target/x86_64-unknown-linux-musl/release"
+                r" target/x86_64-unknown-linux-musl/release/katra-image-decoder"
+            ),
+            (
+                r"COPY rule_engine/Cargo\.toml rule_engine/Cargo\.lock"
+                r" rule_engine/rust-toolchain\.toml \./"
+            ),
+            r"COPY rule_engine/\.cargo/config\.toml \.cargo/",
+            (
+                r"COPY rule_engine/src/main\.rs rule_engine/src/allow\.rs"
+                r" rule_engine/src/memory\.rs src/"
+            ),
+            (
+                r"RUN cargo build --release --locked"
+                r" --target x86_64-unknown-linux-musl"
+                r" && install -D -t /out/rule_engine/target/release"
+                r" target/x86_64-unknown-linux-musl/release/katra-rule-engine"
+                r" && mkdir -p /out/rust_licences/rust-std"
                 r' && cp -r "\$\(rustc --print sysroot\)/share/doc/rust'
                 r'/COPYRIGHT-library\.html"'
                 r' "\$\(rustc --print sysroot\)/share/doc/rust/licenses"'
-                r" out/licences/rust-std/"
+                r" /out/rust_licences/rust-std/"
                 r' && cd "\$CARGO_HOME/registry/src"'
                 r" && find \. -mindepth 3 -maxdepth 3 -iname 'licen\[cs\]e\*'"
-                r" -exec cp --parents \{\} /decoder/out/licences/ \\;"
+                r" -exec cp --parents \{\} /out/rust_licences/ \\;"
             ),
         ),
-        ("WORKDIR /decoder",),
+        ("WORKDIR /rust/image_decoder", "WORKDIR /rust/rule_engine"),
     ),
     (
         "python-deps",
@@ -131,10 +146,14 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             ),
             (
                 r"RUN mkdir -p src/katra config diagram_reader domains frameworks"
-                r" prompts"
+                r" prompts rule_engine/\.cargo rule_engine/src"
                 r" && touch diagram_reader/build\.mjs diagram_reader/elk-stub\.mjs"
                 r" diagram_reader/package-lock\.json diagram_reader/package\.json"
                 r" diagram_reader/read\.mjs"
+                r" rule_engine/\.cargo/config\.toml rule_engine/Cargo\.toml rule_engine/Cargo\.lock"
+                r" rule_engine/rust-toolchain\.toml"
+                r" rule_engine/src/main\.rs rule_engine/src/allow\.rs"
+                r" rule_engine/src/memory\.rs"
                 r" && for extra in \$KATRA_EXTRAS;"
                 r' do set -- "\$@" --extra "\$extra"; done'
                 r" && uv sync --frozen --no-cache --no-default-groups --group web"
@@ -164,12 +183,10 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             r"COPY --from=python-deps /app/\.venv /app/\.venv",
             # The diagram reader's bundle, its licence notices and its SBOM.
             r"COPY --from=node /reader/dist /app/diagram_reader/dist",
-            # The image decoder, at the path that katra.images reads, and
-            # the licence files of its crates.
-            (
-                r"COPY --from=decoder /decoder/out"
-                r" /app/image_decoder/target/x86_64-unknown-linux-musl/release"
-            ),
+            # The image decoder and the rule engine, at the paths that
+            # katra.images and katra.rego_rules read, and the licence files of
+            # their crates.
+            r"COPY --from=rust /out /app",
             # The application code.
             r"COPY \. /app",
         ),
@@ -242,6 +259,7 @@ CONTEXT = frozenset(
         "frameworks",
         "image_decoder",
         "prompts",
+        "rule_engine",
         "src",
         "webapp",
     }
@@ -254,6 +272,7 @@ EXCLUDED_AGAIN = (
     "diagram_reader/node_modules",
     "diagram_reader/dist",
     "image_decoder/target",
+    "rule_engine/target",
     "**/__pycache__",
 )
 
@@ -502,21 +521,22 @@ def test_the_dockerfile_keeps_the_fixed_stages_and_layers():
     assert dockerfile_faults(_dockerfile()) == []
 
 
-def test_the_wheel_names_each_file_of_the_diagram_reader():
+@pytest.mark.parametrize("program", ["diagram_reader", "rule_engine"])
+def test_the_wheel_names_each_file_of_a_program_that_the_install_builds(program):
     """hatchling copies a named directory whole, with the files that git
-    ignores, so a directory row puts ``node_modules`` in each build of a
-    checkout. The wheel names each file that the install and the build of the
-    reader read. A dotfile serves git and CI alone."""
+    ignores, so a directory row puts ``node_modules`` or ``target`` in each build
+    of a checkout. The wheel names each file that the install and the build of
+    the program read. A dotfile serves git and CI alone."""
     held = {
         path.relative_to(REPO_ROOT).as_posix()
-        for path in matching("diagram_reader/*")
-        if not path.name.startswith(".")
+        for path in matching(f"{program}/**/*")
+        if path.is_file() and not path.name.startswith(".")
     }
 
     rows = {
         source: target
         for source, target in wheel_includes().items()
-        if source.startswith("diagram_reader")
+        if source.startswith(program)
     }
 
     assert rows == {source: f"katra/_bundled/{source}" for source in held}
