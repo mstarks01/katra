@@ -39,8 +39,9 @@ date, so `uv sync --locked` gives the same answer on each day.
 ## Update one package
 
 1. Look for the package in `pyproject.toml`, `diagram_reader/package.json`,
-   `image_decoder/Cargo.toml` or `rule_engine/Cargo.toml`. If the file pins an exact version, change the
-   version there. The commands below stay inside that requirement.
+   `image_decoder/Cargo.toml` or `rule_engine/Cargo.toml`. If the file pins an
+   exact version, change the version there. The commands below stay inside that
+   requirement.
 2. Lock the new version:
 
    ```sh
