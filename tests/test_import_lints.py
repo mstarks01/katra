@@ -146,7 +146,8 @@ def test_nothing_outside_the_prompt_seam_reads_a_candidate():
     (``early_questions``), which orders questions and writes no finding, and the
     rule definitions: the framework registry and the runner of the rules in Rego
     (``rego_rules``), which build a candidate's type and never read one. The
-    input of the rules (``rule_input``) cuts a text to the limit of a fact. The
+    input of the rules (``rule_input``) and the view of a standard
+    (``view_frameworks``) cut a text to the limit of a fact. The
     fan-in also checks which candidates a proposal says it answers, and
     ``report_marks`` puts that statement in words for the report page and the
     Markdown export (ADR 0185). ``framework_views`` shows the candidates of a
@@ -168,6 +169,7 @@ def test_nothing_outside_the_prompt_seam_reads_a_candidate():
         f"{package}/frameworks/__init__.py",
         f"{package}/rego_rules.py",
         f"{package}/rule_input.py",
+        f"{package}/view_frameworks.py",
     }
 
 

@@ -223,7 +223,24 @@ model does not say, the view lists the questions that can decide it. The exports
 and a print leave the views out. Where the service cannot compute a view, the
 view says so, and the rest of the report shows as usual.
 
-Each view has a **Run the … analysis** button, with a choice for each option of
+The view of a **View Framework**, such as a company standard, shows each requirement of
+the standard under what its rules found. It says that no model ran, and it has no button.
+
+| The view says | What it means |
+| --- | --- |
+| **Problem found** | A fact goes against the requirement. The view shows the fact |
+| **For a person to decide** | No rule can decide it. The view shows the facts to read |
+| **Not read yet** | The analysis did not ask the sources for a fact of the requirement |
+| **Not decided** | The sources do not state a fact, or state it in two ways. The view shows the question |
+| **No problem found** | The rules found no problem in what the sources state. It does not show that the system meets the requirement |
+| **Nothing to check here** | The system model holds nothing that the requirement is about |
+| **Not checked by a rule** | The view says why no rule checks it. A person must check it |
+
+A requirement with a problem also names each of its facts that the analysis did not ask
+for. An administrator turns a standard on
+([Teams and Frameworks](#teams-and-frameworks)).
+
+Each other view has a **Run the … analysis** button, with a choice for each option of
 the framework, such as the ASVS level. The step uses model calls, and the view says so before the
 start. It makes a new analysis with its own report
 ([An added framework](#an-added-framework)). A tab then takes the place of the
@@ -1356,7 +1373,10 @@ registry. The "Carried" switch says whether the deployment carries the
 framework. A framework that is not carried shows one line: no account can run
 it. A carried framework shows "Who can run it": "Every account", or "Only some
 Teams and accounts". The second choice shows the Teams and accounts that can
-run it, each with a remove button, and a field that adds one. The page reads
+run it, each with a remove button, and a field that adds one. After these sections,
+the page shows one for each **View Framework**, which is off at the start. Its section
+says "see" in place of "run", because no job runs it. Where its folder does not load,
+the section gives the reason. The page reads
 the carried frameworks from the settings rows, so it also works while the
 engine is empty. The path `/framework-access` also opens this page.
 

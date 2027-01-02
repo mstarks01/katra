@@ -81,11 +81,14 @@ from katra.sources import text_digest
 __all__ = [
     "Catalog",
     "Chapter",
+    "Closed",
     "Folder",
     "Requirement",
     "RequirementLevel",
+    "Version",
     "load_folder",
     "packaged",
+    "read_part",
 ]
 
 #: The most lanes of a framework. A lane is one call of a model or more in each job.
@@ -158,18 +161,18 @@ Documents = Annotated[dict[Slug, RuleIds], Field(max_length=100)]
 BatchSize = Annotated[int, Field(ge=5, le=200)]
 
 
-class _Closed(BaseModel):
+class Closed(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class LaneRow(_Closed):
+class LaneRow(Closed):
     """One lane: the prefix of its claim IDs, and the types that it analyzes."""
 
     prefix: Annotated[str, Field(pattern=r"^[A-Z]{1,3}$")]
     targets: Annotated[frozenset[TargetType], Field(min_length=1)]
 
 
-class ElementRow(_Closed):
+class ElementRow(Closed):
     """What the reading editor says under the squares of an element of one type.
     ``conditional`` names each lane that applies only in the case that ``hint``
     states."""
@@ -178,7 +181,7 @@ class ElementRow(_Closed):
     conditional: frozenset[Slug] = frozenset()
 
 
-class CatalogRow(_Closed):
+class CatalogRow(Closed):
     """The reviewed bytes of ``catalog.json``, and each requirement that asks for a
     document."""
 
@@ -186,7 +189,7 @@ class CatalogRow(_Closed):
     documents: frozenset[RequirementId]
 
 
-class FrameworkFile(_Closed):
+class FrameworkFile(Closed):
     """``framework.toml``. A framework with a catalog has one lane for each chapter,
     and another framework names its lanes here."""
 
@@ -235,7 +238,7 @@ class FrameworkFile(_Closed):
         return self
 
 
-class Chapter(_Closed):
+class Chapter(Closed):
     """One chapter of a catalog, and the lane that runs it."""
 
     id: Annotated[str, Field(pattern=r"^V[0-9]{1,2}$")]
@@ -248,7 +251,7 @@ class Chapter(_Closed):
         return self.id[1:]
 
 
-class Requirement(_Closed):
+class Requirement(Closed):
     """One requirement of a catalog. ``key`` is the part of ``id`` after the
     chapter, which a lane agent supplies."""
 
@@ -263,7 +266,7 @@ class Requirement(_Closed):
     ]
 
 
-class CatalogFile(_Closed):
+class CatalogFile(Closed):
     """``catalog.json``, with the fields that the standard publishes."""
 
     version: Version
@@ -271,7 +274,7 @@ class CatalogFile(_Closed):
     requirements: Annotated[tuple[Requirement, ...], Field(max_length=MAX_REQUIREMENTS)]
 
 
-class ApplicabilityRow(_Closed):
+class ApplicabilityRow(Closed):
     """Whether one requirement has a subject in a system. ``applies_if`` is an
     expression over the capabilities (:mod:`katra.capabilities`)."""
 
@@ -281,7 +284,7 @@ class ApplicabilityRow(_Closed):
     reviewed_by: Reviewer
 
 
-class ApplicabilityFile(_Closed):
+class ApplicabilityFile(Closed):
     """``applicability.json``: one row for each requirement of one version."""
 
     version: Version
@@ -406,7 +409,7 @@ def load_folder(name: FrameworkName) -> Folder:
     """The data files of the framework ``name``, or a fault that stops the start."""
     root = DEFAULT_FRAMEWORKS_DIR / name
     rules = load_rules(name, root / "lead_rules")
-    file, _ = _part(root, "framework.toml", FrameworkFile, tomllib.loads)
+    file, _ = read_part(root, "framework.toml", FrameworkFile, tomllib.loads)
     if file.catalog:
         return Folder(name, file, rules, _catalog(root, file.version, file.catalog))
     for part in _CATALOG_FILES:
@@ -427,7 +430,7 @@ def _once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 _json = partial(json.loads, object_pairs_hook=_once)
 
 
-def _part(
+def read_part(
     root: Path,
     part: str,
     shape: Any,
@@ -451,7 +454,7 @@ def _catalog(root: Path, version: str, row: CatalogRow) -> Catalog:
     with ``row``."""
     shapes = (CatalogFile, ApplicabilityFile, QuestionsFile)
     (data, published), (rules, _), (lines, _) = (
-        _part(root, part, shape) for part, shape in zip(_CATALOG_FILES, shapes)
+        read_part(root, part, shape) for part, shape in zip(_CATALOG_FILES, shapes)
     )
     catalog = Catalog(
         chapters=data.chapters,

@@ -4889,6 +4889,74 @@ def test_the_keyboard_opens_the_view_of_a_framework_that_did_not_run(browser, wi
     assert wide <= width
 
 
+#: The name of the example **View Framework**.
+EXAMPLE_VIEW = "example_standard"
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_the_keyboard_opens_the_view_of_a_standard(browser, width):
+    """The view of a View Framework says that no model ran, and it has no start. A
+    requirement with a problem shows its facts, and each fact that nobody read."""
+    report = _view_report("14", "stride")
+    page, errors = _drawn(
+        browser, report, (EXAMPLE_VIEW,), viewport={"width": width, "height": 900}
+    )
+    page.click("#report-tab")
+    view = page.locator(".framework-view")
+    view.locator("> summary").focus()
+    for key in ("Enter", "Tab", "Enter", "Tab", "Enter"):
+        page.keyboard.press(key)
+    opened_row = view.locator("details.unit[open]")
+    row = opened_row.inner_text()
+    text = view.inner_text()
+    buttons = view.get_by_role("button").count()
+    wide = page.evaluate("document.documentElement.scrollWidth")
+    page.close()
+
+    assert errors == []
+    assert "Acme Example Standard · checked by rules, no model ran" in text
+    assert "no result here proves that the system meets a requirement" in text
+    assert "Problem found" in text and "Not read yet" in text
+    assert "What Acme Example Standard 1.0 asks" in row
+    assert buttons == 0
+    assert wide <= width
+
+
+def test_a_problem_of_a_standard_shows_the_facts_that_nobody_read(browser, monkeypatch):
+    """A problem of one subject does not hide that a fact of the requirement was not
+    read. The page draws the words of a standard as text."""
+    from katra import view_frameworks
+    from webapp import report_page
+
+    markup = "<img src=x onerror=alert(1)>"
+    (first, *_) = view_frameworks.load_view(EXAMPLE_VIEW).file.requirements
+    asked = first.model_copy(update={"title": markup})
+    checked = view_frameworks.CheckedRequirement(
+        asked=asked,
+        state="problem",
+        subjects=(
+            view_frameworks.CheckedSubject(name="a", state="problem", facts=(markup,)),
+            view_frameworks.CheckedSubject(name="b", state="not-read"),
+        ),
+        not_read=("whether this is read",),
+    )
+    monkeypatch.setattr(report_page, "check_report", lambda *_: (checked,))
+    page, errors = _drawn(browser, _view_report("01", "asvs"), (EXAMPLE_VIEW,))
+    page.click("#report-tab")
+    view = page.locator(".framework-view")
+    for summary in ("> summary", ".finding-group > summary", ".unit > summary"):
+        view.locator(summary).click()
+    text = view.inner_text()
+    images = view.locator("img").count()
+    page.close()
+
+    assert errors == []
+    assert images == 0
+    assert text.count(markup) == 2
+    assert "Problem found" in text
+    assert "whether this is read" in text
+
+
 def test_a_view_draws_submitted_text_as_text(browser):
     """An element name of a view that holds markup makes no element."""
     report = _view_report("01", "asvs")
@@ -13239,18 +13307,28 @@ def _frameworks(page):
 
 def test_the_frameworks_page_has_a_section_for_each_framework(page):
     """Framework parity: one section for each framework of the registry,
-    each with its "Carried" switch (ADR 0171)."""
+    each with its "Carried" switch (ADR 0171), and then one for each View
+    Framework, which is off."""
     from katra.frameworks import PACKAGES
+    from katra.view_frameworks import VIEW_NAMES, view_display_name
 
     _frameworks(page)
     sections = page.locator("#frameworks section")
     assert [
         sections.nth(at).get_attribute("data-framework")
         for at in range(sections.count())
-    ] == list(PACKAGES)
+    ] == [*PACKAGES, *VIEW_NAMES]
     for name in PACKAGES:
         switch = page.get_by_role("switch", name=f"Carry {PACKAGES[name].display_name}")
         assert switch.get_attribute("aria-checked") == "true", name
+    for name in VIEW_NAMES:
+        switch = page.get_by_role("switch", name=f"Carry {view_display_name(name)}")
+        assert switch.get_attribute("aria-checked") == "false", name
+        card = page.locator(f"#framework-{name}")
+        assert "No analysis and no model runs." in card.inner_text()
+        assert "so no account can see it." in card.inner_text()
+        switch.click()
+        card.get_by_role("radiogroup", name="Who can see it").wait_for()
 
 
 def test_a_carried_switch_shows_and_hides_who_can_run_it(page):

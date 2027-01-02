@@ -41,7 +41,7 @@ from katra.audit import (
     emit,
 )
 from katra.authorization import ID_PATTERNS, caller_of
-from katra.frameworks import framework_display_name
+from katra.view_frameworks import view_display_name
 from webapp.login import access
 from webapp.page import display_name, json_message
 
@@ -314,7 +314,7 @@ def _audit_row_fields(row: AuditRow, brand_name: str) -> dict[str, Any]:
         "event_label": event_label(row.entry.event, brand_name),
         "framework_name": None
         if framework is None
-        else framework_display_name(str(framework)),
+        else view_display_name(str(framework)),
         "outcome": row.entry.outcome,
         "owner_id": actor.owner_id,
         "name": actor.name,

@@ -15,6 +15,9 @@
   whose launcher runs the engine;
   [ADR 0167](0167-the-app-builds-the-image-decoder-at-its-start.md), whose build
   also builds the engine
+- **Amended by**: [ADR 0189](0189-a-view-framework-is-a-folder-whose-rules-compute-a-view.md):
+  the input also holds the credentials, and the engine also runs the rules of a
+  **View Framework**
 - **Evidence**: the comments on #473, and
   `tests/fixtures/stride-rule-parity.json`, whose digests did not change
 

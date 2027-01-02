@@ -108,21 +108,24 @@
     return h("label", { class: "radio" }, input, label);
   }
 
+  // What an account does with the framework: no one runs a View Framework.
+  const verbOf = (name) => (data.frameworks.find((framework) => framework.name === name).view ? "see" : "run");
+
   // The audience of a restriction: an entry for each Team and account, and a
   // field that adds one.
   function audienceField(name, audience) {
     const chips = h("div", { class: "chips" });
     for (const id of audience.teams) {
       chips.append(h("span", { class: "audience-entry" }, teamEntry(id),
-        linkButton("✕", `Remove the Team ${teamName(id)} from who can run ${nameOf(name)}`, () =>
+        linkButton("✕", `Remove the Team ${teamName(id)} from who can ${verbOf(name)} ${nameOf(name)}`, () =>
           setRestriction(name, { ...audience, teams: audience.teams.filter((one) => one !== id) }))));
     }
     for (const ownerId of audience.accounts) {
       chips.append(h("span", { class: "audience-entry" }, accountName(ownerId),
-        linkButton("✕", `Remove ${accountName(ownerId)} from who can run ${nameOf(name)}`, () =>
+        linkButton("✕", `Remove ${accountName(ownerId)} from who can ${verbOf(name)} ${nameOf(name)}`, () =>
           setRestriction(name, { ...audience, accounts: audience.accounts.filter((one) => one !== ownerId) }))));
     }
-    const pick = h("select", { id: `pick-${name}`, "aria-label": `A Team or an account that can run ${nameOf(name)}` });
+    const pick = h("select", { id: `pick-${name}`, "aria-label": `A Team or an account that can ${verbOf(name)} ${nameOf(name)}` });
     for (const team of data.teams.filter((one) => !audience.teams.includes(one.id))) {
       pick.append(h("option", { value: `team:${team.id}` }, `Team ${team.name}`));
     }
@@ -138,7 +141,7 @@
         : { ...audience, accounts: [...audience.accounts, id] });
     });
     const empty = audience.teams.length || audience.accounts.length ? null
-      : h("p", { class: "problem" }, `No Team and no account is chosen, so only administrators can run ${nameOf(name)}. Add a Team or an account, or choose Every account.`);
+      : h("p", { class: "problem" }, `No Team and no account is chosen, so only administrators can ${verbOf(name)} ${nameOf(name)}. Add a Team or an account, or choose Every account.`);
     // Each Team and each account is in the audience: nothing is left to add.
     const adding = pick.options.length ? h("div", { class: "add-entry" }, pick, add) : null;
     return h("div", { class: "audience" }, audience.teams.length || audience.accounts.length ? chips : null, empty, adding);
@@ -154,17 +157,17 @@
         () => setRestriction(name, savedRestriction(name) ?? { teams: [], accounts: [] })),
       audience == null ? null : audienceField(name, audience),
       h("div", { class: "setting-state" }, restrictionChanges.has(name)
-        ? unsaved(restrictionWords(savedRestriction(name)), `who can run ${nameOf(name)}`, () => {
+        ? unsaved(restrictionWords(savedRestriction(name)), `who can ${verbOf(name)} ${nameOf(name)}`, () => {
           restrictionChanges.delete(name);
           changed();
           el(`${savedRestriction(name) == null ? "every" : "some"}-${name}`).focus();
         })
         : []),
     );
-    return h("div", { class: "framework-row" }, h("span", { class: "framework-name", id: `who-label-${name}` }, "Who can run it"), group);
+    return h("div", { class: "framework-row" }, h("span", { class: "framework-name", id: `who-label-${name}` }, `Who can ${verbOf(name)} it`), group);
   }
 
-  function section({ name }) {
+  function section({ name, view, fault }) {
     const head = h(
       "div",
       { class: "framework-row" },
@@ -175,7 +178,9 @@
       "section",
       { class: "framework", id: `framework-${name}`, "aria-labelledby": `name-${name}`, "data-framework": name },
       head,
-      carried(name) ? whoCanRun(name) : h("p", { class: "not-carried" }, `This deployment does not carry ${nameOf(name)}, so no account can run it.`),
+      view ? h("p", { class: "lead" }, "Rules compute this view on the page of each report. No analysis and no model runs.") : null,
+      fault ? h("p", { class: "problem" }, `The service cannot compute the view: ${fault}`) : null,
+      carried(name) ? whoCanRun(name) : h("p", { class: "not-carried" }, `This deployment does not carry ${nameOf(name)}, so no account can ${verbOf(name)} it.`),
     );
   }
 

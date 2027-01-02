@@ -197,6 +197,34 @@
       ...(row.not_read.length ? [factList(WORDS.view_facts["not-read"], row.not_read)] : []),
       ...(row.unsettled.length ? [factList(WORDS.view_facts.open, row.unsettled)] : []),
     ]);
+  // A group of a view: its label, the count of its rows, what it means, and the rows.
+  const viewGroup = ([label, meaning], rows) => {
+    const group = h("details", { class: "finding-group" });
+    group.append(h("summary", {}, `${label} · ${rows.length}`), h("p", { class: "meta" }, meaning), ...rows);
+    return group;
+  };
+  // One requirement of a View Framework (katra.view_frameworks), with each subject
+  // under its state and the facts that the state rests on.
+  const requirementRow = (view, { asked, subjects, not_read }) => viewRow(
+    [code(asked.id), h("span", { class: "state" }, asked.level), h("span", { class: "gist" }, asked.title)],
+    [
+      h("div", { class: "lbl" }, `What ${view.display_name} ${view.version} asks · ${view.categories[asked.category]}`),
+      h("p", { class: "req" }, asked.title),
+      ...(asked.limit ? [h("div", { class: "lbl" }, "What the rule cannot see"), h("p", {}, asked.limit)] : []),
+      ...(asked.not_checked ? [h("div", { class: "lbl" }, "Why no rule checks it"), h("p", {}, asked.not_checked)] : []),
+      ...(not_read.length ? [factList(`Facts of this requirement · ${WORDS.view_facts["not-read"]}`, not_read)] : []),
+      ...subjects.map(subject => {
+        const item = h("div", { class: "lead" });
+        item.append(h("span", { class: "state" }, WORDS.view_requirements[subject.state][0]), ` ${subject.name}`);
+        if (subject.facts.length) item.append(factList("Facts", subject.facts));
+        if (subject.unsettled.length) item.append(factList(WORDS.view_facts.open, subject.unsettled));
+        return item;
+      }),
+    ]);
+  const requirementGroups = (view) => Object.entries(WORDS.view_requirements).flatMap(([state, words]) => {
+    const rows = view.requirements.filter(one => one.state === state);
+    return rows.length ? [viewGroup(words, rows.map(row => requirementRow(view, row)))] : [];
+  });
   // The run of each framework that the user added, or null where it was deleted.
   // The page shows a view of such a framework only where no run of it can give a
   // report any more.
@@ -271,10 +299,10 @@
     return box;
   };
   VIEWS.forEach(view => {
-    const name = frameworkName(view.framework);
+    const name = view.display_name ?? frameworkName(view.framework);
     const box = h("details", { class: "framework-view" });
     const added = Object.hasOwn(ADDITIONS, view.framework);
-    box.append(h("summary", {}, `${name} · ${added ? "added as its own analysis" : "no analysis ran"}`));
+    box.append(h("summary", {}, `${name} · ${added ? "added as its own analysis" : view.requirements ? "checked by rules, no model ran" : "no analysis ran"}`));
     el("framework-views").append(box);
     if (added) {
       box.append(h("p", {}, `${name} was added to this assessment as its own analysis. ` +
@@ -283,6 +311,12 @@
     if (view.failed) {
       box.append(h("p", {}, `The service could not compute what the facts of this assessment say for ${name}. ` +
         "The report on this page is complete without it."));
+      return;
+    }
+    if (view.requirements) {
+      box.append(h("p", {}, `Fixed rules compared the facts of this assessment with the requirements of ${name} ${view.version}. No model ran. ` +
+        "The facts come from what the sources state, so no result here proves that the system meets a requirement."),
+        ...requirementGroups(view));
       return;
     }
     if (!added) box.append(viewStart(view, name));
@@ -300,11 +334,7 @@
       box.append(h("p", {}, "No rule raised a lead from the facts of this assessment."));
     }
     view.units.forEach(({ state, rows }) => {
-      const [label, meaning] = WORDS.view_units[state];
-      const group = h("details", { class: "finding-group" });
-      group.append(h("summary", {}, `${label} · ${rows.length}`), h("p", { class: "meta" }, meaning),
-        ...rows.map(row => viewUnitRow(view, row)));
-      box.append(group);
+      box.append(viewGroup(WORDS.view_units[state], rows.map(row => viewUnitRow(view, row))));
     });
     if (view.not_read.length) {
       const group = h("details", { class: "finding-group" });

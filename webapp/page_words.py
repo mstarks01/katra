@@ -44,6 +44,7 @@ from katra.validation import (
     READING_ZONE_NOT_HELD,
 )
 from katra.vendors import VENDORS
+from katra.view_frameworks import RequirementState
 
 #: The name a page shows for each framework. A URL, a form value, stored data
 #: and the ``/v1`` API keep the registry name.
@@ -155,6 +156,47 @@ VIEW_UNIT_WORDS: Mapping[UnitState, tuple[str, str]] = MappingProxyType(
                 "The facts of this assessment say that each of these has no subject"
                 " in this system."
             ),
+        ),
+    }
+)
+
+#: What the view of a **View Framework** says of a requirement, and of each subject of
+#: one: its label, and what the reader does next, in the order of the page. No entry
+#: says that a requirement is met, because a rule reads only what the sources state.
+VIEW_REQUIREMENT_WORDS: Mapping[RequirementState, tuple[str, str]] = MappingProxyType(
+    {
+        "problem": (
+            "Problem found",
+            "A fact goes against each of these. Change the system, or correct the fact.",
+        ),
+        "review": (
+            "For a person to decide",
+            "No rule can decide these. Read the facts of each one, and decide.",
+        ),
+        "not-read": (
+            VIEW_UNIT_WORDS["not-read"][0],
+            VIEW_UNIT_WORDS["not-read"][1]
+            + " Submit the description again with a framework that uses the fact.",
+        ),
+        "open": (
+            VIEW_UNIT_WORDS["open"][0],
+            VIEW_UNIT_WORDS["open"][1]
+            + " Add the answer to the description, and submit it again.",
+        ),
+        "clear": (
+            "No problem found",
+            (
+                "The rules found no problem in what the sources state. This does not"
+                " show that the system meets these."
+            ),
+        ),
+        "no-subject": (
+            "Nothing to check here",
+            "The system model holds nothing that one of these is about.",
+        ),
+        "not-checked": (
+            "Not checked by a rule",
+            "No rule can check these. A person must check each one.",
         ),
     }
 )
@@ -578,6 +620,7 @@ ReportTable = Literal[
     "framework_names",
     "view_units",
     "view_facts",
+    "view_requirements",
     "view_gate_notes",
     "unit_text_credits",
     "analysis_states",
@@ -598,6 +641,7 @@ REPORT_WORDS: Mapping[ReportTable, Mapping[Any, object]] = MappingProxyType(
         "framework_names": FRAMEWORK_DISPLAY_NAMES,
         "view_units": VIEW_UNIT_WORDS,
         "view_facts": VIEW_FACT_LABELS,
+        "view_requirements": VIEW_REQUIREMENT_WORDS,
         "view_gate_notes": VIEW_GATE_NOTES,
         "unit_text_credits": UNIT_TEXT_CREDITS,
         "analysis_states": ANALYSIS_STATE_LABELS,

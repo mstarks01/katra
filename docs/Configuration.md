@@ -551,6 +551,26 @@ is framework names separated by commas, with no spaces, for example
 space, an empty name, a name that occurs two times and a name that this build
 does not know. Each refusal names the variable.
 
+The list can also name a **View Framework**, such as `example_standard`. It is a
+standard whose fixed rules katra computes on the report page, with no job and no model.
+The shipped list names none. An administrator can add one on the Frameworks page. The
+list needs at least one framework that a job can select. A View Framework whose folder
+does not load does not stop the start: the log and the Frameworks page give the reason.
+See [ADR 0189](adr/0189-a-view-framework-is-a-folder-whose-rules-compute-a-view.md).
+
+### Add a standard of your own
+
+1. Copy `frameworks/example_standard/` to `frameworks/<name>/`. Use lower-case letters,
+   digits and `_` in the name.
+2. Write the requirements in `framework.toml`, and a rule for each one that has a
+   `subject` in `rules.rego`. The comments of the two files explain the format. The
+   package of the rules is `katra.<name>`.
+3. Add the name to `VIEW_NAMES` in `src/katra/view_frameworks.py`.
+4. Turn the standard on, on the Frameworks page.
+
+Where a rule gives more than one entry for a subject, katra keeps the strongest state
+with its facts, and drops the weaker entries with their facts.
+
 ### A lane on its own model
 
 A lane runs on the model of `analyze/<framework>` unless it has an override of

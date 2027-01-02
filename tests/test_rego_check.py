@@ -109,7 +109,9 @@ def _module(body: str, lead: str = '{"elements": [x]}') -> str:
     return f'{HEAD}{helper}leads["r"] := [{lead} | {body}]\n'
 
 
-@pytest.mark.parametrize("path", RULE_FILES, ids=lambda path: path.parent.parent.name)
+@pytest.mark.parametrize(
+    "path", RULE_FILES, ids=lambda path: path.relative_to(path.parents[2]).as_posix()
+)
 def test_the_rules_of_each_framework_pass(path, tmp_path):
     RuleCheck(path.read_text(encoding="utf-8"), tmp_path)
 

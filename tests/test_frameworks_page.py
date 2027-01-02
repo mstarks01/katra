@@ -13,6 +13,7 @@ import asyncio
 import pytest
 
 from katra import audiences as audience_rows
+from katra import view_frameworks
 from katra.account_model import Audience
 from katra.framework_config import CARRIED_VAR
 from katra.frameworks import PACKAGES
@@ -52,12 +53,15 @@ def carried_by_the_cell(app) -> tuple[str, ...]:
 class TestTheData:
     def test_it_lists_each_framework_and_the_carried_setting(self, tmp_path):
         """Framework parity: the data has one entry for each framework of
-        ``PACKAGES``. The browser test
+        ``PACKAGES``, and then one for each **View Framework**. The browser test
         ``test_the_frameworks_page_has_a_section_for_each_framework`` holds
         one section for each entry."""
         app = App(tmp_path)
         data = listed(app.client)
-        assert [entry["name"] for entry in data["frameworks"]] == list(PACKAGES)
+        assert [(entry["name"], entry["view"]) for entry in data["frameworks"]] == [
+            *((name, False) for name in PACKAGES),
+            *((name, True) for name in view_frameworks.VIEW_NAMES),
+        ]
         assert data["carried"]["source"] == "file"
         assert data["carried"]["value"].split(",") == list(PACKAGES)
         assert data["revision"] == app.stored().revision
@@ -94,6 +98,27 @@ class TestOneSave:
         data = saved.json()["frameworks"]
         assert data["carried"]["value"] == KEPT
         assert data["revision"] == before + 1
+
+    def test_it_turns_on_a_view_framework_with_a_restriction(self, tmp_path):
+        """A View Framework is off until an administrator carries it. Then no job
+        can select it, and its restriction is the one of each framework."""
+        (view, *_) = view_frameworks.VIEW_NAMES
+        app = App(tmp_path)
+        assert view not in listed(app.client)["carried"]["value"].split(",")
+
+        saved = post(app.client, carried=[KEPT, view], restrictions={view: EMPTY})
+
+        assert saved.status_code == 200, saved.text
+        assert app.stored().values[CARRIED_VAR] == f"{KEPT},{view}"
+        assert restrictions(app) == {view: Audience(frozenset(), frozenset())}
+        assert app.app.state.cell.read().carried_views == (view,)
+        assert carried_by_the_cell(app) == (KEPT,)
+
+    def test_a_view_framework_alone_is_refused(self, tmp_path):
+        app = App(tmp_path)
+        refused = post(app.client, carried=[view_frameworks.VIEW_NAMES[0]])
+        assert refused.status_code == 422, refused.text
+        assert carried_by_the_cell(app) == tuple(PACKAGES)
 
     def test_a_refused_restriction_rolls_back_the_carried_set(self, tmp_path):
         """The restriction write runs after the settings rows in one
