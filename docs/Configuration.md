@@ -1928,6 +1928,22 @@ model rather than any package's rules. No variable relocates the knowledge
 corpus: it lives in the package whose rules select it. See
 [ADR 0011](adr/0011-package-text-follows-its-retrieval-key.md).
 
+**The service refuses a framework text that breaks one of these rules.** It checks
+each Markdown file of `frameworks/<name>/` at its start, before any model call:
+
+- A file has at most 65,536 bytes, and the files of one package have at most
+  524,288 bytes.
+- A line holds letters, digits, punctuation, symbols and spaces. It holds no tab,
+  no control or format character, and no emoji.
+- A `{` opens a JSON object with a key, so the next character after any spaces and
+  line ends is a `"`. Thus no text can name the stored data of a job.
+- `disclaimer.md` has 1 to 2,000 characters.
+
+The refusal names the file, and the line for a character or a `{`. It does not
+repeat the text. The service applies the rules again each time it reads the folder.
+So a file that changes after the start and breaks a rule can stop a job, and no
+model reads it.
+
 A variable **picks which file is read**; it never layers a second file over the
 first. A set-but-empty value is a deploy mistake and raises rather than
 falling back to a default. Unset, the default is this checkout's top-level

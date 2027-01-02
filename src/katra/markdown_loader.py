@@ -3,12 +3,13 @@
 One implementation serves both content roots. The loader takes a directory in
 and hands named Markdown text out, with no templating and no caching.
 
-Loading fails closed. Repo Markdown is trusted content baked into the image, but
-a missing file, a heading that deviates from the fixed set, or a name that
-escapes the root raises rather than degrading silently. Content that drops out
-of an agent's context silently is a recall loss nobody would notice. The CI
-lints over ``skills/**/*.md`` and ``prompts/**/*.md`` enforce section structure
-and token caps.
+Loading fails closed: a missing file, a heading that deviates from the fixed set,
+or a name that escapes the root raises rather than degrading silently. Content
+that drops out of an agent's context silently is a recall loss nobody would
+notice. The loader does not judge the text. The package gate judges the text of a
+framework (:func:`~katra.frameworks.validate_package`). The CI lints over
+``skills/**/*.md`` and ``prompts/**/*.md`` enforce section structure and token
+caps.
 """
 
 from __future__ import annotations
@@ -54,13 +55,24 @@ def inside(root: Path, path: Path) -> bool:
         return False
 
 
+def markdown_files(root: Path) -> dict[str, Path]:
+    """Each Markdown file under ``root`` that a loader reads, by its name.
+
+    A path that resolves outside the root, such as a symlink out, is left out.
+    """
+    return {
+        path.relative_to(root).as_posix().removesuffix(".md"): path
+        for path in sorted(root.rglob("*.md"))
+        if inside(root, path)
+    }
+
+
 def split_sections(text: str) -> dict[str, str]:
     """Split a Markdown file into its H2 sections, preserving order.
 
-    Headings are everything after ``## ``, with surrounding whitespace removed,
-    which is the same reading the package gate's own heading lint applies. Two
-    readings of one heading is a file that passes the gate and fails the load.
-    Duplicate or empty headings raise :class:`MarkdownFormatError`.
+    Headings are everything after ``## ``, with surrounding whitespace removed.
+    Duplicate or empty headings raise :class:`MarkdownFormatError`, which does not
+    repeat the heading. The package gate reads the headings of a lane skill here.
     """
     sections: dict[str, str] = {}
     heading: str | None = None
@@ -69,16 +81,11 @@ def split_sections(text: str) -> dict[str, str]:
         if line.startswith("## "):
             if heading is not None:
                 sections[heading] = "\n".join(body).strip()
-            # Stripped, because the lint that gates these files strips.
-            # `_heading_issues` compared `line[3:].strip()` and this stored
-            # `line[3:]`, so one trailing space after `## Scope` passed the gate
-            # and then raised here -- the critic's lane digest is read out of
-            # that section, so the package started and its first job died.
             heading = line[3:].strip()
-            if not heading.strip():
+            if not heading:
                 raise MarkdownFormatError("empty H2 heading")
             if heading in sections:
-                raise MarkdownFormatError(f"duplicate section '## {heading}'")
+                raise MarkdownFormatError("duplicate H2 heading")
             body = []
         elif heading is not None:
             body.append(line)
@@ -128,22 +135,20 @@ class MarkdownLoader:
         return sorted(self._texts)
 
     def _snapshot(self) -> dict[str, str]:
-        """Every Markdown file under the root, by name, as it reads right now.
+        """Every Markdown file under the root (:func:`markdown_files`), by name,
+        as it reads right now.
 
-        A path resolving outside the root — a symlink out — is left out, on
-        the rule :meth:`load` applies to a traversal: deny, and reveal nothing.
         A file that is not UTF-8 fails here rather than on the first job that
         asks for it, which is the fail-closed reading of a bad file.
         """
         texts = {}
-        for path in sorted(self._root.rglob("*.md")):
-            if not inside(self._root, path):
-                continue
-            name = path.relative_to(self._root).with_suffix("").as_posix()
+        for name, path in markdown_files(self._root).items():
             try:
                 texts[name] = path.read_text(encoding="utf-8")
             except UnicodeDecodeError as exc:
-                raise MarkdownFormatError(f"{name}.md is not UTF-8: {exc}") from exc
+                raise MarkdownFormatError(
+                    f"{f'{name}.md'!r} is not UTF-8: {exc}"
+                ) from exc
         return texts
 
     def readable(self, name: str) -> bool:

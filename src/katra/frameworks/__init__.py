@@ -28,6 +28,7 @@ runs before an adapter binds and before an instruction composes.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -36,12 +37,13 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal, TypeVar, cast, get_args
 
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from katra.assertions import REGISTRY, projection_fields
 from katra.bands import Band
 from katra.candidates import Rule, generate_candidates
 from katra.capabilities import CAPABILITIES, CapabilityKey, lineage
+from katra.characters import free_text_character_fault
 from katra.claims import (
     Claim,
     FrameworkAnalysis,
@@ -54,7 +56,13 @@ from katra.claims import (
 )
 from katra.errors import ConfigError
 from katra.graph_api import SystemGraph, empty_graph
-from katra.markdown_loader import MarkdownFormatError, MarkdownLoader
+from katra.markdown_loader import (
+    MarkdownFormatError,
+    MarkdownLoader,
+    extract_section,
+    markdown_files,
+    split_sections,
+)
 from katra.model_size import MAX_ELEMENTS
 from katra.model_tiers import (
     framework_of_lane_key,
@@ -174,6 +182,27 @@ LANE_EXEMPLARS_DOC = "exemplars"
 #: its scope table already gives every selected requirement an entry.
 LANE_CLOSING_DOC: Mapping[FrameworkName, str | None] = MappingProxyType(
     {"stride": "lane_closing", "asvs": None}
+)
+
+
+#: The most bytes of one Markdown file of a package, and of all of them.
+MAX_DOC_BYTES = 65_536
+MAX_PACKAGE_BYTES = 524_288
+
+#: A ``{`` that does not open a JSON object with a key. A package text may hold
+#: only the other kind. ADK takes the name after the ``{`` and reads session state
+#: or an artifact for it, and no such name starts with a double quote. So no text
+#: that the gate admits names state, also beside another text in one instruction.
+_NOT_A_JSON_OBJECT = re.compile(r'\{(?!\s*")')
+
+#: A carriage return that is not part of the line end ``\r\n``. A terminal
+#: writes the text after it over the text before it.
+_LONE_CARRIAGE_RETURN = re.compile(rb"\r(?!\n)")
+
+
+#: The rule of the field of a report that holds the disclaimer of a package.
+_DISCLAIMER: TypeAdapter[str] = TypeAdapter(
+    FrameworkAnalysis.model_fields["disclaimer"].rebuild_annotation()
 )
 
 
@@ -1145,8 +1174,12 @@ def run_precondition(
     return result
 
 
-def validate_package(package: FrameworkPackage, root: Path) -> None:
-    """Refuse an ill-formed package, before any model call.
+def validate_package(package: FrameworkPackage, root: Path) -> MarkdownLoader:
+    """Refuse an ill-formed package, before any model call, and give its texts.
+
+    The loader holds the texts whose characters, brackets and headings the gate
+    checked. A graph takes its package texts from here, so a file that changes
+    after the start meets the gate too.
 
     Three families of checks, run for every name a **Deployment** carries.
     Family A is the declaration — including that this package's entry in
@@ -1161,18 +1194,31 @@ def validate_package(package: FrameworkPackage, root: Path) -> None:
     place to learn than a deploy — and the split is that *the gate checks what
     the code reads, CI checks what the budget allows*: heading order is a
     correctness rule and is here, while token caps are budgets and stay in CI.
+
+    **A package text is untrusted.** So the gate also states what each Markdown
+    file may hold: its size, its characters and its curly brackets.
     """
-    issues = [
-        *_declaration_issues(package),
-        *_disk_issues(package, root),
-    ]
-    if issues:
+    issues = _declaration_issues(package)
+    loader = None
+    if not root.is_dir():
+        issues.append(f"the package text root {root} does not exist")
+    elif faults := _file_issues(root):
+        issues += faults
+    else:
+        try:
+            loader = MarkdownLoader(root)
+        except MarkdownFormatError as exc:
+            issues.append(str(exc))
+        else:
+            issues += _disk_issues(package, root, loader)
+    if issues or loader is None:
         raise FrameworkPackageError(
             f"framework package {package.name!r} is not well-formed: "
             + "; ".join(issues)
         )
     # A rule that cannot run raises its own fault here, before any model call.
     generate_candidates(empty_graph(), package.lanes, package.rules)
+    return loader
 
 
 def _declaration_issues(package: FrameworkPackage) -> list[str]:
@@ -1433,7 +1479,7 @@ def _predicate_reader_issues(package: FrameworkPackage) -> list[str]:
     return issues
 
 
-def _readable(loader: MarkdownLoader | None, root: Path, path: Path) -> bool:
+def _readable(loader: MarkdownLoader, root: Path, path: Path) -> bool:
     """The loader's question, asked by the gate that runs before it.
 
     It asks :meth:`MarkdownLoader.readable` itself, so startup and the first
@@ -1445,23 +1491,23 @@ def _readable(loader: MarkdownLoader | None, root: Path, path: Path) -> bool:
     **The loader's root is the package's text root.** `path.parent` would make
     this gate stricter than the loader: a lane skill symlinked to another file
     inside the same package resolves outside its own directory but inside the
-    root, so `load` accepts it. ``None`` is a root that does not exist, where
-    nothing is readable. The name is read relative to ``root`` as given,
+    root, so `load` accepts it. The name is read relative to ``root`` as given,
     because the loader holds its root resolved.
     """
-    if loader is None or not path.is_relative_to(root):
+    if not path.is_relative_to(root):
         return False
-    return loader.readable(path.relative_to(root).with_suffix("").as_posix())
+    return loader.readable(path.relative_to(root).as_posix().removesuffix(".md"))
 
 
-def _disk_issues(package: FrameworkPackage, root: Path) -> list[str]:
-    """Family B: every declared thing exists under this package's text root."""
+def _disk_issues(
+    package: FrameworkPackage, root: Path, loader: MarkdownLoader
+) -> list[str]:
+    """Family B: every declared thing exists under this package's text root, and
+    each text holds only what a package text may hold."""
     issues: list[str] = []
     expected: set[Path] = set()
-    try:
-        loader = MarkdownLoader(root) if root.is_dir() else None
-    except MarkdownFormatError as exc:
-        return [str(exc)]
+    for name in loader.names():
+        issues += _text_issues(f"{name}.md", loader.load(name))
 
     for lane in package.lanes:
         for doc in (LANE_SKILL_DOC, LANE_EXEMPLARS_DOC):
@@ -1470,13 +1516,23 @@ def _disk_issues(package: FrameworkPackage, root: Path) -> list[str]:
             if not _readable(loader, root, path):
                 issues.append(f"lane {lane!r} has no {doc}.md")
             elif doc == LANE_SKILL_DOC:
-                issues += _heading_issues(lane, path)
+                text = loader.load(f"lanes/{lane}/{LANE_SKILL_DOC}")
+                issues += _heading_issues(lane, text)
 
     for doc in (CRITIC_DOC, DISCLAIMER_DOC, OUTPUT_DOC):
         path = root / f"{doc}.md"
         expected.add(path)
         if not _readable(loader, root, path):
             issues.append(f"the package carries no {doc}.md")
+        elif doc == DISCLAIMER_DOC:
+            text = loader.load(doc).strip()
+            try:
+                _DISCLAIMER.validate_python(text)
+            except ValidationError:
+                issues.append(
+                    f"{doc}.md has {len(text)} characters, and a report does not"
+                    " take that length"
+                )
 
     rubric = root / f"{SEVERITY_RUBRIC_DOC}.md"
     if package.carries_severity():
@@ -1508,41 +1564,75 @@ def _disk_issues(package: FrameworkPackage, root: Path) -> list[str]:
     # Both directions: unread Markdown under a package root is either a
     # document nobody selected or a file someone meant to declare, and neither
     # should ship quietly.
-    if root.is_dir():
-        unread = sorted(
-            str(path.relative_to(root))
-            for path in root.rglob("*.md")
-            if path not in expected
-        )
-        if unread:
-            issues.append(
-                f"unread Markdown under the package root: {', '.join(unread)}"
-            )
-    else:
-        issues.append(f"the package text root {root} does not exist")
-
+    unread = sorted(
+        str(path.relative_to(root))
+        for path in root.rglob("*.md")
+        if path not in expected
+    )
+    if unread:
+        issues.append(f"unread Markdown under the package root: {unread}")
     return issues
 
 
-def _heading_issues(lane: str, path: Path) -> list[str]:
+def _file_issues(root: Path) -> list[str]:
+    """What is wrong with the bytes of the Markdown files, before a loader reads
+    a file whole and makes each line end a ``\\n``."""
+    files = markdown_files(root)
+    sizes = {name: path.stat().st_size for name, path in files.items()}
+    issues = [
+        f"{f'{name}.md'!r} has {size} bytes, and a file has at most {MAX_DOC_BYTES}"
+        for name, size in sizes.items()
+        if size > MAX_DOC_BYTES
+    ]
+    if (total := sum(sizes.values())) > MAX_PACKAGE_BYTES:
+        issues.append(
+            f"the Markdown of the package has {total} bytes, and a package has at"
+            f" most {MAX_PACKAGE_BYTES}"
+        )
+    return issues or [
+        f"{f'{name}.md'!r} holds a carriage return that ends no line"
+        for name, path in files.items()
+        if _LONE_CARRIAGE_RETURN.search(path.read_bytes())
+    ]
+
+
+def _text_issues(name: str, text: str) -> list[str]:
+    """The first character and the first ``{`` that a package text may not hold.
+
+    An issue gives the file and the line, and never the text.
+    """
+    issues = []
+    for number, line in enumerate(text.split("\n"), 1):
+        if fault := free_text_character_fault(line):
+            issues.append(f"{name!r} line {number} {fault}")
+            break
+    if found := _NOT_A_JSON_OBJECT.search(text):
+        number = text.count("\n", 0, found.start()) + 1
+        issues.append(
+            f"{name!r} line {number} holds a curly bracket that does not open a"
+            " JSON object with a key; a package text names no session state"
+        )
+    return issues
+
+
+def _heading_issues(lane: str, text: str) -> list[str]:
     """A lane skill carries the five fixed H2 headings, in order.
 
     A correctness rule rather than a style one: the critic's lane digest is
     extracted from ``## Scope``, so a lane whose headings drifted silently stops
     contributing to the digest its own framework's critic judges lanes against.
+    :func:`~katra.markdown_loader.extract_section` reads that section for the
+    digest, so the gate asks it here too.
     """
+    doc = f"lane {lane!r} {LANE_SKILL_DOC}.md"
     try:
-        text = path.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        return [f"lane {lane!r} {LANE_SKILL_DOC}.md is not UTF-8"]
-    found = [line[3:].strip() for line in text.splitlines() if line.startswith("## ")]
-    if found[: len(LANE_SECTION_HEADINGS)] != list(LANE_SECTION_HEADINGS):
-        return [
-            (
-                f"lane {lane!r} {LANE_SKILL_DOC}.md headings are {found!r}, expected"
-                f" {list(LANE_SECTION_HEADINGS)!r} in order"
-            )
-        ]
+        headings = list(split_sections(text))[: len(LANE_SECTION_HEADINGS)]
+        if headings != list(LANE_SECTION_HEADINGS):
+            expected = list(LANE_SECTION_HEADINGS)
+            return [f"{doc} does not start with the headings {expected!r} in order"]
+        extract_section(text, "Scope")
+    except MarkdownFormatError as exc:
+        return [f"{doc}: {exc}"]
     return []
 
 
