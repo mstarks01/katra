@@ -9,7 +9,7 @@ import pytest
 
 from katra.bands import UNRANKED, Band, band_of
 from katra.claims import Rating, Severity
-from katra.frameworks import PACKAGES, _declaration_issues
+from katra.frameworks import PACKAGES, TEXT_PACKAGES, _declaration_issues
 from tests.factories import ASVS, sample_threat
 
 STRIDE = PACKAGES["stride"]
@@ -22,7 +22,7 @@ def _threat(likelihood: Rating, impact: Rating):
 
 
 #: Claims of each package, one for each band it can rank into where it can.
-#: Keyed by package, so a package added to ``PACKAGES`` fails here until it
+#: Keyed by package, so a package added to ``TEXT_PACKAGES`` fails here until it
 #: says how its claims rank.
 SAMPLE_CLAIMS = {
     "stride": [
@@ -38,10 +38,10 @@ SAMPLE_CLAIMS = {
 
 
 def test_every_package_has_sample_claims():
-    assert set(SAMPLE_CLAIMS) == set(PACKAGES)
+    assert set(SAMPLE_CLAIMS) == set(TEXT_PACKAGES)
 
 
-@pytest.mark.parametrize("name", sorted(PACKAGES))
+@pytest.mark.parametrize("name", sorted(TEXT_PACKAGES))
 def test_a_package_ranks_into_its_declared_bands_from_the_top(name):
     """A mixed job compares two packages' orders, so each one is the band's
     position from its package's top, and every top band is 0 (ADR 0055)."""
@@ -53,7 +53,7 @@ def test_a_package_ranks_into_its_declared_bands_from_the_top(name):
 
 
 def test_unranked_is_below_every_band():
-    lowest = min(-len(package.bands) for package in PACKAGES.values())
+    lowest = min(-len(package.bands) for package in TEXT_PACKAGES.values())
     assert UNRANKED.order < lowest
 
 

@@ -528,7 +528,7 @@ def _asvs_collides(left: Any, right: Any, flows: CaseFlows) -> bool:
 
 
 #: What identity evidence each package needs. **Keyed, never branched**, and
-#: checked against ``PACKAGES`` by ``tests/test_framework_neutrality.py`` — a
+#: checked against ``TEXT_PACKAGES`` by ``tests/test_framework_neutrality.py`` — a
 #: table nobody compares to its registry fails as quietly as a branch.
 #:
 #: A package added to ``PACKAGES`` and missing here raises at

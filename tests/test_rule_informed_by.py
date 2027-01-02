@@ -16,6 +16,7 @@ from katra.claims import FrameworkName
 from katra.early_questions import load_prior, reads
 from katra.frameworks import (
     PACKAGES,
+    TEXT_PACKAGES,
     readers_of_predicates,
     unprojected_predicates,
 )
@@ -60,7 +61,7 @@ def lane_predicates(name: FrameworkName) -> dict[str, set[str]]:
     return named
 
 
-@pytest.mark.parametrize("name", sorted(PACKAGES))
+@pytest.mark.parametrize("name", sorted(TEXT_PACKAGES))
 def test_every_lane_names_a_predicate(name):
     assert [lane for lane, named in lane_predicates(name).items() if not named] == []
 
@@ -76,7 +77,7 @@ def test_every_part_informs_a_rule_of_a_package():
 
     Only ``informed_by`` ranks a kind, so a rule that only gives a lead
     on a row does not count here."""
-    rules = [rule for package in PACKAGES.values() for rule in package.rules]
+    rules = [rule for package in TEXT_PACKAGES.values() for rule in package.rules]
     named = set().union(*(rule.informed_by for rule in rules))
     assert sorted(PARTS - named) == []
 
@@ -102,7 +103,7 @@ def test_a_package_reads_both_sides_of_a_conflict_pair_or_neither(name):
 def test_every_predicate_with_no_graph_field_is_named_or_listed_unread():
     named = {
         predicate
-        for name in PACKAGES
+        for name in TEXT_PACKAGES
         for lane in lane_predicates(name).values()
         for predicate in lane
     }
@@ -128,6 +129,6 @@ def test_a_package_moves_the_early_order_only_where_its_prior_names_a_kind():
             for rates in prior[name].rates.values()
             for field in rates
         )
-        for name in PACKAGES
+        for name in TEXT_PACKAGES
     }
     assert names_a_kind == MOVES_THE_EARLY_ORDER

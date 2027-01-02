@@ -30,7 +30,7 @@ refuse a sweep of reports the service serves happily, and
 are neutral — and a neutral-looking rule that diverged for one package is
 exactly what dropped eleven correctly shaped claims from the first ASVS corpus
 sweep. :data:`BLOCKS` is therefore a table keyed by framework, checked against
-``PACKAGES``, and a fault a package cannot spell says so as a property of the
+``TEXT_PACKAGES``, and a fault a package cannot spell says so as a property of the
 package rather than as its name.
 """
 
@@ -57,7 +57,7 @@ from katra.claims import (
     Verdict,
 )
 from katra.fact_answers import routed_facts
-from katra.frameworks import PACKAGES, FrameworkPackage, package_for
+from katra.frameworks import TEXT_PACKAGES, FrameworkPackage, package_for
 from katra.frameworks.threat import Threat
 from katra.graph_api import RecordGraph
 from katra.open_facts import fact_routes
@@ -130,7 +130,7 @@ def _asvs_block() -> FrameworkAnalysis:
 
 #: One sound block per package, so every fault below runs against every
 #: package's own record. Keyed rather than branched, and
-#: :func:`test_every_package_has_a_block` holds it against ``PACKAGES``.
+#: :func:`test_every_package_has_a_block` holds it against ``TEXT_PACKAGES``.
 BLOCKS: Mapping[FrameworkName, Callable[[], FrameworkAnalysis]] = {
     "stride": _stride_block,
     "asvs": _asvs_block,
@@ -396,7 +396,7 @@ FAULTS: Mapping[str, Fault] = {
 #: Every (package, fault) pair the package can spell.
 CASES = [
     (framework, fault)
-    for framework in sorted(PACKAGES)
+    for framework in sorted(TEXT_PACKAGES)
     for fault in sorted(FAULTS)
     if FAULTS[fault].spelled_by(package_for(framework))
 ]
@@ -406,17 +406,17 @@ def test_every_package_has_a_block():
     """A package with no sound block runs none of the faults below.
 
     The table check every framework-keyed table in this repo carries: a package
-    that joins ``PACKAGES`` and not this table would be silently unexercised
+    that joins ``TEXT_PACKAGES`` and not this table would be silently unexercised
     rather than loudly missing.
     """
-    assert set(BLOCKS) == set(PACKAGES), (
-        "BLOCKS and PACKAGES disagree: add a sound block for"
-        f" {sorted(set(PACKAGES) - set(BLOCKS))}, and drop"
-        f" {sorted(set(BLOCKS) - set(PACKAGES))}."
+    assert set(BLOCKS) == set(TEXT_PACKAGES), (
+        "BLOCKS and TEXT_PACKAGES disagree: add a sound block for"
+        f" {sorted(set(TEXT_PACKAGES) - set(BLOCKS))}, and drop"
+        f" {sorted(set(BLOCKS) - set(TEXT_PACKAGES))}."
     )
 
 
-@pytest.mark.parametrize("framework", sorted(PACKAGES))
+@pytest.mark.parametrize("framework", sorted(TEXT_PACKAGES))
 def test_a_sound_report_passes_both_readers(framework):
     """The baseline every row below is a mutation of."""
     report = sound_report(framework)

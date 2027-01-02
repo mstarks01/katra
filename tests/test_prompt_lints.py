@@ -63,7 +63,7 @@ from katra.evidence import (
     CROSSING_PREFIX,
     UNKNOWN_PREFIX,
 )
-from katra.frameworks import CRITIC_DOC, PACKAGES, schemas_for
+from katra.frameworks import CRITIC_DOC, PACKAGES, TEXT_PACKAGES, schemas_for
 from katra.frameworks.threat import DraftThreat
 from katra.grounding import verify_quote
 from katra.markdown_loader import MarkdownLoader, split_sections
@@ -124,9 +124,11 @@ STRIDE_OUTPUT_DOC = FRAMEWORKS_DIR / "stride" / "output.md"
 loader = MarkdownLoader(PROMPTS_DIR)
 #: One loader per registered package, so an exemplar lint reads whichever
 #: package's text it was parametrized for rather than the one that arrived
-#: first. Built from ``PACKAGES``, so a framework added to the registry is a
+#: first. Built from ``TEXT_PACKAGES``, so a framework added to the registry is a
 #: framework these lints start running over with no edit here.
-PACKAGE_LOADERS = {name: MarkdownLoader(FRAMEWORKS_DIR / name) for name in PACKAGES}
+PACKAGE_LOADERS = {
+    name: MarkdownLoader(FRAMEWORKS_DIR / name) for name in TEXT_PACKAGES
+}
 
 #: Every ``(framework, lane)`` pair whose exemplar file ships. The parametrize
 #: argument for every lint below that reads a worked draft.
@@ -137,7 +139,7 @@ PACKAGE_LOADERS = {name: MarkdownLoader(FRAMEWORKS_DIR / name) for name in PACKA
 #: ``tests/test_framework_neutrality.py`` cannot catch it here because it puts
 #: test files out of scope on purpose.
 EXEMPLAR_LANES = [
-    (name, lane) for name, package in PACKAGES.items() for lane in package.lanes
+    (name, lane) for name, package in TEXT_PACKAGES.items() for lane in package.lanes
 ]
 
 
@@ -419,7 +421,7 @@ def test_prompt_delta_cap_still_alarms(name):
     assert TOKEN_CAPS[prompt_key(name)] <= 2 * tokens
 
 
-@pytest.mark.parametrize("framework", sorted(PACKAGES))
+@pytest.mark.parametrize("framework", sorted(TEXT_PACKAGES))
 def test_exemplar_files_match_the_packages_declared_lanes(framework):
     """The tree and the declaration are one list, for every package."""
     root = FRAMEWORKS_DIR / framework / "lanes"
@@ -844,7 +846,7 @@ def test_the_analyze_prompt_names_every_evidence_list(list_name):
 @pytest.mark.parametrize(
     "step", sorted(set(get_args(RejectionStep)) - set(get_args(CriticStep)))
 )
-@pytest.mark.parametrize("framework", sorted(PACKAGES))
+@pytest.mark.parametrize("framework", sorted(TEXT_PACKAGES))
 def test_no_critic_prompt_offers_a_step_the_critic_cannot_write(step, framework):
     """A step a report may carry but a critic may not write is never offered.
 
@@ -924,7 +926,7 @@ def test_every_computed_key_the_critic_is_shown_is_named_in_its_prompt(key):
     # rules on belongs in that package's file, and the neutral body has no
     # business describing a judgement only one framework asks for.
     read_by = [loader.load(CRITIC_PROMPT_NAME)] + [
-        PACKAGE_LOADERS[name].load(CRITIC_DOC) for name in sorted(PACKAGES)
+        PACKAGE_LOADERS[name].load(CRITIC_DOC) for name in sorted(TEXT_PACKAGES)
     ]
 
     assert any(key in text for text in read_by), (

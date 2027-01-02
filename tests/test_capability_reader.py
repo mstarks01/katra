@@ -27,7 +27,13 @@ from katra.capability_reader import (
 from katra.claims import ApplicabilityEntry, FrameworkName
 from katra.critic_round import MAX_CRITIC_BATCHES
 from katra.diagram_model import MAX_DIAGRAM_BATCHES
-from katra.frameworks import PACKAGES, lane_calls, reads_capabilities, vocabulary
+from katra.frameworks import (
+    PACKAGES,
+    TEXT_PACKAGES,
+    lane_calls,
+    reads_capabilities,
+    vocabulary,
+)
 from katra.graph_api import RecordGraph
 from katra.jobs import JobRecord, PipelineAwaiting
 from katra.markdown_loader import MarkdownLoader
@@ -377,16 +383,16 @@ class TestCapabilityKeys:
     """Each package states the capabilities its rules read, and the hook agrees."""
 
     def test_the_options_table_names_every_package(self):
-        assert set(WIDEST_OPTIONS) == set(PACKAGES)
+        assert set(WIDEST_OPTIONS) == set(TEXT_PACKAGES)
 
-    @pytest.mark.parametrize("name", sorted(PACKAGES))
+    @pytest.mark.parametrize("name", sorted(TEXT_PACKAGES))
     def test_a_package_with_no_keys_answers_alike_for_any_capability(self, name):
         if PACKAGES[name].record.capability_keys():
             pytest.skip(f"{name} reads capabilities")
         present = _decisions(name, _stating("present"))
         assert present == _decisions(name, _stating("absent"))
 
-    @pytest.mark.parametrize("name", sorted(PACKAGES))
+    @pytest.mark.parametrize("name", sorted(TEXT_PACKAGES))
     def test_each_key_a_package_states_moves_a_decision(self, name):
         keys = PACKAGES[name].record.capability_keys()
         assert keys <= CAPABILITIES.keys()

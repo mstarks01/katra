@@ -53,6 +53,7 @@ from katra.claims import (
 from katra.frameworks import (
     PACKAGES,
     SCHEMAS,
+    TEXT_PACKAGES,
     unprojected_predicates,
 )
 from katra.graph_api import RecordGraph
@@ -150,8 +151,8 @@ DECLARED: dict[str, str] = {
         " reads, so this is the one place the names are spelled at all."
     ),
     "src/katra/frameworks/__init__.py": (
-        "Tables keyed by framework: PACKAGES and SCHEMAS. Self-completing — a"
-        " package missing from either raises at `package_for`."
+        "It imports the builder of each Finding Kind, and the folder of each"
+        " framework says which one makes its package."
     ),
     "src/katra/engine.py": (
         "A module-level demo entry point selecting one framework to run, the"
@@ -400,7 +401,7 @@ DECLARED: dict[str, str] = {
         " of `evals/build_review_docs.py`'s RENDERERS."
     ),
     "evals/build_review_docs.py": (
-        "RENDERERS is a table keyed by framework, checked against PACKAGES at"
+        "RENDERERS is a table keyed by framework, checked against TEXT_PACKAGES at"
         " import: a package without a renderer fails the generator loudly"
         " rather than dropping its reference set from a sitting. Each entry"
         " asks the question its package's records rule on."
@@ -470,7 +471,7 @@ DECLARED: dict[str, str] = {
     "evals/harness/fan_in_accounting.py": (
         "A table keyed by framework: `ARCHIVED_BATCHES` holds each package's"
         " type for a stored lane batch, and"
-        " `tests/test_evals_fan_in_accounting.py` holds it to PACKAGES. The two"
+        " `tests/test_evals_fan_in_accounting.py` holds it to TEXT_PACKAGES. The two"
         " package imports are the table's rows: a package whose archive can"
         " hold a field its agent schema now requires reads it through its own"
         " archived type."
@@ -995,10 +996,10 @@ def test_every_declaration_gives_a_reason(literals):
 def test_the_service_carries_no_framework_selection_of_its_own():
     """`src/` is the boundary the cutover got right, and it stays right.
 
-    Everything under `src/katra/` names a framework in exactly four places: the
-    closed type, the registry table, one demo entry point, and the docstrings of
-    one finding kind, which are in the answer and report schemas. Another one is
-    a job path choosing a framework for a caller, which is the caller's decision.
+    Everything under `src/katra/` names a framework in exactly three places: the
+    closed type, one demo entry point, and the docstrings of one finding kind,
+    which are in the answer and report schemas. Another one is a job path choosing
+    a framework for a caller, which is the caller's decision.
     """
     service = {
         name
@@ -1008,7 +1009,6 @@ def test_the_service_carries_no_framework_selection_of_its_own():
 
     assert service == {
         "src/katra/claims.py",
-        "src/katra/frameworks/__init__.py",
         "src/katra/frameworks/requirement.py",
     }
 
@@ -1080,8 +1080,8 @@ def test_every_package_has_a_scripted_fixture():
     package missing from it is a package the scheduler test never runs, and
     the timing windows between two frameworks go unexercised for it.
     """
-    assert set(SCRIPTED_FRAMEWORKS) == set(PACKAGES), (
-        "SCRIPTED_FRAMEWORKS and PACKAGES disagree: add one ScriptedFramework"
+    assert set(SCRIPTED_FRAMEWORKS) == set(TEXT_PACKAGES), (
+        "SCRIPTED_FRAMEWORKS and TEXT_PACKAGES disagree: add one ScriptedFramework"
         " per carried package to tests/factories.py, and carry no other."
     )
 
@@ -1101,7 +1101,7 @@ def test_every_package_has_an_instrument():
         for instrument in INSTRUMENTS.values()
         for framework in instrument.frameworks
     }
-    unmeasured = sorted(set(PACKAGES) - measured)
+    unmeasured = sorted(set(TEXT_PACKAGES) - measured)
     assert not unmeasured, (
         f"these packages are carried and no instrument declares them:"
         f" {unmeasured}. A sweep that runs one would print and record nothing"
@@ -1132,7 +1132,7 @@ def test_every_package_declares_a_scorer():
     answer, and it is what an ``if`` naming one package left behind for every
     package written after it.
     """
-    undeclared = sorted(set(PACKAGES) - set(PACKAGE_SCORERS))
+    undeclared = sorted(set(TEXT_PACKAGES) - set(PACKAGE_SCORERS))
     assert not undeclared, (
         f"these packages are carried and PACKAGE_SCORERS does not name them:"
         f" {undeclared}. Declare the per-case scorer their record earns, or"
@@ -1147,7 +1147,7 @@ def test_every_package_declares_what_identity_validation_it_needs():
     collision destroys a finding whatever a claim composes its identity from.
     A *missing* key is not an answer.
     """
-    undeclared = sorted(set(PACKAGES) - set(IDENTITY_VALIDATION))
+    undeclared = sorted(set(TEXT_PACKAGES) - set(IDENTITY_VALIDATION))
     assert not undeclared, (
         f"these packages are carried and IDENTITY_VALIDATION does not name"
         f" them: {undeclared}. Say what the claim type composes its identity"
@@ -1256,7 +1256,7 @@ def _package_imports(source: Path) -> list[str]:
             node.module
             for node in ast.walk(tree)
             if isinstance(node, ast.ImportFrom) and node.module
-            for name in PACKAGES
+            for name in TEXT_PACKAGES
             if f"{node.module}.".startswith(f"{_home(name)}.")
         }
     )
@@ -1442,7 +1442,7 @@ def orphaned_overrides() -> dict[str, list[str]]:
     method works, not that it runs.
     """
     found: dict[str, list[str]] = {}
-    for name in sorted(PACKAGES):
+    for name in sorted(TEXT_PACKAGES):
         reached_by = {"record": PACKAGES[name].record, "block": SCHEMAS[name].block}
         home = _home(name)
         for hook, attribute in NEUTRAL_HOOKS.items():
@@ -1536,12 +1536,14 @@ def shared_markdown() -> list[Path]:
 
 
 def lane_names() -> list[str]:
-    return sorted({lane for package in PACKAGES.values() for lane in package.lanes})
+    return sorted(
+        {lane for package in TEXT_PACKAGES.values() for lane in package.lanes}
+    )
 
 
 def lane_counts() -> set[str]:
     spellings = set()
-    for package in PACKAGES.values():
+    for package in TEXT_PACKAGES.values():
         count = len(package.lanes)
         spellings.add(str(count))
         if count in COUNT_WORDS:
@@ -1742,8 +1744,8 @@ def test_every_output_contract_counts_the_fields_its_schema_emits():
         f" {sorted(shared)}"
     )
 
-    for name, schemas in SCHEMAS.items():
-        draft = schemas.proposals.model_fields["claims"].annotation.__args__[0]
+    for name in TEXT_PACKAGES:
+        draft = SCHEMAS[name].proposals.model_fields["claims"].annotation.__args__[0]
         emitted = set(draft.model_json_schema()["properties"])
         assert shared <= emitted, f"{name} emits no {sorted(shared - emitted)}"
         sentence = _section(
@@ -1814,7 +1816,7 @@ def test_a_predicate_that_a_rule_names_is_required():
             if isinstance(node, ast.Constant) and isinstance(node.value, str)
         }
         | _named_in_rego(name)
-        for name, package in PACKAGES.items()
+        for name, package in TEXT_PACKAGES.items()
     }
     assert any(one & unprojected_predicates() for one in named.values()), (
         "the walk finds no predicate, so it holds nothing"

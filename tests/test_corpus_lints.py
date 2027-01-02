@@ -118,7 +118,7 @@ def _must_find_lanes() -> dict[str, set[object]]:
     """Every lane carrying a ``must-find`` record, per package, over the corpus."""
     must_find_lanes: dict[str, set[object]] = {}
     for case_dir in verify_corpus.case_dirs():
-        for name in verify_corpus.PACKAGES:
+        for name in verify_corpus.TEXT_PACKAGES:
             path = verify_corpus.claims_file(case_dir, name)
             if not path.is_file():
                 continue
@@ -191,7 +191,8 @@ def test_an_unmeasured_lane_fails_the_merge_bar():
     runs the ASVS lanes and never grades them.
     """
     measured = {
-        name: set(package.lanes) for name, package in verify_corpus.PACKAGES.items()
+        name: set(package.lanes)
+        for name, package in verify_corpus.TEXT_PACKAGES.items()
     }
     measured["stride"] = {"spoofing"}
     problems = list(verify_corpus.lane_coverage_issues(measured))
@@ -352,7 +353,7 @@ def test_a_case_that_declares_no_framework_it_runs_is_caught():
         " case; every framework a case runs must carry a reference set. If it is"
         " not being written now, add it to PENDING_REFERENCE_SETS with what the"
         " case is missing"
-        for name in verify_corpus.PACKAGES
+        for name in verify_corpus.TEXT_PACKAGES
     )
 
 
@@ -1179,7 +1180,7 @@ def test_every_package_answers_the_verb_lead_table():
     for its own verb rule, which is the defect #1125 records. ``None`` is a
     legal answer and says the package composes no action.
     """
-    assert set(verify_corpus.VERB_LEADS) == set(verify_corpus.PACKAGES)
+    assert set(verify_corpus.VERB_LEADS) == set(verify_corpus.TEXT_PACKAGES)
     assert verify_corpus.VERB_LEADS["asvs"] is None
 
 

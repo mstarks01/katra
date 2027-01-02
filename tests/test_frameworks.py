@@ -28,6 +28,7 @@ from katra.frameworks import (
     MAX_DOC_BYTES,
     PACKAGES,
     PRECONDITION_RESULTS,
+    TEXT_PACKAGES,
     ElementCategories,
     FrameworkPackage,
     FrameworkPackageError,
@@ -139,7 +140,7 @@ def _hook_answers(graph: SystemGraph) -> dict[str, object]:
             package.precondition_facts(graph),
             [target_batches(package, graph, lane) for lane in package.lanes],
         )
-        for name, package in PACKAGES.items()
+        for name, package in TEXT_PACKAGES.items()
     }
 
 
@@ -166,7 +167,7 @@ def _record_answers(graph: SystemGraph) -> dict[tuple[str, int], object]:
     """What the record hooks of each package answer on ``graph``, at each
     option set of :data:`HOOK_OPTIONS`."""
     found: dict[tuple[str, int], object] = {}
-    for name, package in PACKAGES.items():
+    for name, package in TEXT_PACKAGES.items():
         record = package.record
         for index, options in enumerate(HOOK_OPTIONS[name]):
             found[name, index] = (
@@ -185,7 +186,7 @@ def _record_answers(graph: SystemGraph) -> dict[tuple[str, int], object]:
 
 
 def test_each_package_has_its_hook_options():
-    assert HOOK_OPTIONS.keys() == PACKAGES.keys()
+    assert HOOK_OPTIONS.keys() == TEXT_PACKAGES.keys()
 
 
 @pytest.mark.parametrize("name", sorted(corpus_records()))
@@ -324,7 +325,7 @@ def _only_a_submission_decides(model, asked):
     return not model.processes and not asked
 
 
-@pytest.mark.parametrize("name", sorted(PACKAGES))
+@pytest.mark.parametrize("name", sorted(TEXT_PACKAGES))
 def test_every_undecidable_precondition_offers_an_answer_that_decides_it(name):
     """**A package cannot be undecidable with no way for its owner to decide
     it.** Where the precondition reads ``undecidable``, the facts the package

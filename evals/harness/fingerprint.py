@@ -63,7 +63,7 @@ from katra.sources import text_digest
 #: ledger from stored components with no re-vote and no provider.
 #:
 #: Which rule keys each framework's findings. **Keyed, never branched**, and
-#: checked against ``PACKAGES`` by ``tests/test_evals_fingerprint.py`` — a table
+#: checked against ``TEXT_PACKAGES`` by ``tests/test_evals_fingerprint.py`` — a table
 #: nobody compares to its registry fails as quietly as a branch.
 #:
 #: The entries are not a preference. They follow from what a package's claims
@@ -81,7 +81,7 @@ VERSION_FOR: dict[FrameworkName, int] = {
 }
 
 #: How a package's claim names its catalog identifier, read off the claim ID.
-#: **Keyed, never branched**, and checked against ``PACKAGES`` by
+#: **Keyed, never branched**, and checked against ``TEXT_PACKAGES`` by
 #: ``tests/test_evals_fingerprint.py``.
 #:
 #: ``None`` is a declaration and not a hole: it says this package's claims carry

@@ -37,6 +37,7 @@ from katra.capabilities import CAPABILITIES
 from katra.claims import FrameworkName
 from katra.frameworks import (
     PACKAGES,
+    TEXT_PACKAGES,
     FrameworkPackageError,
     ReadClass,
     readers_of_capabilities,
@@ -253,8 +254,8 @@ CLASS_COUNTS: dict[FrameworkName, dict[ReadClass, int]] = {
 
 
 def test_the_class_counts_of_each_package():
-    assert CLASS_COUNTS.keys() == PACKAGES.keys()
-    for name, package in PACKAGES.items():
+    assert CLASS_COUNTS.keys() == TEXT_PACKAGES.keys()
+    for name, package in TEXT_PACKAGES.items():
         counted = Counter(package.predicate_classes.values())
         assert {kind: counted[kind] for kind in CLASS_COUNTS[name]} == CLASS_COUNTS[
             name
@@ -278,7 +279,7 @@ def test_a_predicate_that_a_rule_is_informed_by_is_required(name):
     assert not_required == []
 
 
-@pytest.mark.parametrize("name", sorted(PACKAGES))
+@pytest.mark.parametrize("name", sorted(TEXT_PACKAGES))
 def test_a_predicate_that_a_rule_reads_is_required(name):
     classes = PACKAGES[name].predicate_classes
     assert {classes[predicate] for predicate in READERS[name]} <= {"required"}
@@ -299,7 +300,7 @@ READS_CAPABILITIES: dict[FrameworkName, bool] = {"stride": False, "asvs": True}
 
 def test_a_package_whose_rules_read_capabilities_reads_each_key():
     """A key reaches its readers with each of its parents."""
-    assert READS_CAPABILITIES.keys() == PACKAGES.keys()
+    assert READS_CAPABILITIES.keys() == TEXT_PACKAGES.keys()
     readers = frozenset(name for name, reads in READS_CAPABILITIES.items() if reads)
     assert readers_of_capabilities() == {key: readers for key in CAPABILITIES}
 

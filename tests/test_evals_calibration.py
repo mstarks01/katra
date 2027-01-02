@@ -35,7 +35,7 @@ from evals.harness.reference import (
     flows_by_case,
     load_corpus,
 )
-from katra.frameworks import PACKAGES
+from katra.frameworks import TEXT_PACKAGES
 from tests.eval_factories import LabelReplayMatcher
 
 
@@ -475,7 +475,7 @@ def test_each_package_collision_count_is_pinned(corpus_and_flows):
             ).within_lane_pairs,
             "collisions": len(measure_merges(corpus, package, flows).merges),
         }
-        for package in PACKAGES
+        for package in TEXT_PACKAGES
     }
 
     assert measured == PACKAGE_COLLISIONS, (
@@ -494,7 +494,7 @@ def test_every_package_answers_the_collision_question(corpus_and_flows):
     """
     corpus, flows = corpus_and_flows
 
-    for package in PACKAGES:
+    for package in TEXT_PACKAGES:
         contract = IDENTITY_VALIDATION[package]
         result = measure_merges(corpus, package, flows)
 

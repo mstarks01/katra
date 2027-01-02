@@ -31,7 +31,7 @@ from katra.fan_in import (
     join_drafts,
     snap_drafts,
 )
-from katra.frameworks import PACKAGES, agent_writes_key, schemas_for
+from katra.frameworks import PACKAGES, TEXT_PACKAGES, agent_writes_key, schemas_for
 from katra.frameworks.requirement import RequirementProposal
 from katra.frameworks.threat import MAX_SEQUENCE, DraftThreat
 from katra.graph_api import RecordGraph
@@ -672,7 +672,7 @@ class TestNumberingByPosition:
         assert [proposal.sequence for proposal in batch.claims] == [1]
 
     def test_only_a_key_in_the_lane_schema_is_the_agents(self):
-        assert {name: agent_writes_key(name) for name in sorted(PACKAGES)} == {
+        assert {name: agent_writes_key(name) for name in sorted(TEXT_PACKAGES)} == {
             "asvs": True,
             "stride": False,
         }
@@ -1706,7 +1706,7 @@ class TestTheEmissionBound:
         assert len(merged.drafts) == MAX_SEQUENCE
 
 
-@pytest.mark.parametrize("framework", sorted(PACKAGES))
+@pytest.mark.parametrize("framework", sorted(TEXT_PACKAGES))
 def test_each_package_keeps_the_proposal_objects_it_was_given(framework):
     """The fan-in names a deferred proposal by identity, so every package's
     split must hand back the objects it was given, never copies."""

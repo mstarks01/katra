@@ -650,7 +650,7 @@ def frameworks_of(client, body: dict) -> list[str]:
 
 
 def test_the_offline_lanes_tables_cover_the_whole_registry():
-    """``CARRIED`` and ``COMPLETE_OPTIONS`` are checked against ``PACKAGES``.
+    """``CARRIED`` and ``COMPLETE_OPTIONS`` are checked against ``TEXT_PACKAGES``.
 
     Both are tables keyed by framework, and a table nobody compares to the
     registry fails as quietly as a branch: a new package would leave this
@@ -658,14 +658,14 @@ def test_the_offline_lanes_tables_cover_the_whole_registry():
     can carry. Comparing here is what makes that a failure at the next run
     rather than a gap nobody sees.
     """
-    from katra.frameworks import PACKAGES
+    from katra.frameworks import TEXT_PACKAGES
 
-    assert set(CARRIED) == set(PACKAGES), (
-        "PACKAGES has changed. Widen CARRIED so this lane still exercises the"
+    assert set(CARRIED) == set(TEXT_PACKAGES), (
+        "TEXT_PACKAGES has changed. Widen CARRIED so this lane still exercises the"
         " picker against everything an install can carry."
     )
-    assert set(COMPLETE_OPTIONS) == set(PACKAGES), (
-        "PACKAGES has changed. Give the new package a complete option set here,"
+    assert set(COMPLETE_OPTIONS) == set(TEXT_PACKAGES), (
+        "TEXT_PACKAGES has changed. Give the new package a complete option set here,"
         " read off its own options model."
     )
 

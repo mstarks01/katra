@@ -32,7 +32,7 @@ from evals.harness.fingerprint import (
 )
 from evals.harness.reference import ReferenceRequirement, ReferenceThreat
 from evals.harness.verbs import VerbError
-from katra.frameworks import PACKAGES
+from katra.frameworks import TEXT_PACKAGES
 from tests.test_parsing import ISDIGIT_TRAPS
 
 FLOWS = {
@@ -120,7 +120,7 @@ def test_a_different_lane_target_or_framework_is_a_different_finding():
 
 def test_the_version_table_covers_every_package():
     """A table nobody compares to its registry fails as quietly as an ``if``."""
-    assert set(VERSION_FOR) == set(PACKAGES)
+    assert set(VERSION_FOR) == set(TEXT_PACKAGES)
     assert all(version in SUPPORTED_VERSIONS for version in VERSION_FOR.values())
 
 
@@ -284,7 +284,7 @@ class TestACatalogIdentifierIsHalfTheKey:
             identifier_of("asvs", "S-01")
 
     def test_the_identifier_table_covers_every_package(self):
-        assert set(IDENTIFIER_OF) == set(PACKAGES)
+        assert set(IDENTIFIER_OF) == set(TEXT_PACKAGES)
 
     def test_a_reference_claim_declares_what_its_package_reads(self):
         """A mark on a corpus claim and a vote on a live finding key alike.

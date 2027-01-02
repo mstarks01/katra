@@ -5,12 +5,12 @@ from types import SimpleNamespace
 import pytest
 
 from katra.claims import FrameworkName
-from katra.frameworks import PACKAGES
+from katra.frameworks import PACKAGES, TEXT_PACKAGES
 from katra.report import FrameworkSelection
 from katra.selection import SelectionError, resolve_names, resolve_selection
 from tests.factories import sample_selection
 
-CARRIED = tuple(PACKAGES)
+CARRIED = tuple(TEXT_PACKAGES)
 
 #: The complete option set of each package, keyed by framework and checked
 #: against the registry, for a test that needs every selection accepted.
@@ -57,7 +57,7 @@ def test_options_are_held_to_the_packages_own_model():
 
 def test_the_selection_comes_back_in_the_carried_order():
     """ADR 0102: the caller's order decides nothing."""
-    assert set(COMPLETE_OPTIONS) == set(PACKAGES)
+    assert set(COMPLETE_OPTIONS) == set(TEXT_PACKAGES)
     picked = [
         FrameworkSelection(name=name, options=COMPLETE_OPTIONS[name])
         for name in reversed(CARRIED)

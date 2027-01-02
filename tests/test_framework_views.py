@@ -17,7 +17,7 @@ from katra.capabilities import CAPABILITIES
 from katra.claims import FrameworkName, UnknownRef
 from katra.field_capabilities import with_field_capabilities
 from katra.framework_views import FrameworkView, framework_views, option_sets
-from katra.frameworks import PACKAGES
+from katra.frameworks import PACKAGES, TEXT_PACKAGES
 from katra.graph import preparation_inputs
 from katra.markdown_loader import MarkdownLoader
 from katra.model_size import MAX_ELEMENTS
@@ -33,7 +33,7 @@ from katra.system_model import (
 )
 from tests.factories import drawn_model, repo_package_loaders, sample_report
 
-NAMES: tuple[FrameworkName, ...] = tuple(PACKAGES)
+NAMES: tuple[FrameworkName, ...] = tuple(TEXT_PACKAGES)
 #: A selection of one framework, and a framework that it leaves out.
 PAIRS = [(one, other) for one in NAMES for other in NAMES if one != other]
 
@@ -291,7 +291,7 @@ def test_a_lead_names_each_open_trust_zone_that_its_rule_read(number, zone_facts
 def test_every_option_is_a_closed_set_of_choices():
     """A view covers each choice of an option, so an option that is not a closed
     set gives a view no unit."""
-    for name, package in PACKAGES.items():
+    for name, package in TEXT_PACKAGES.items():
         assert list(option_sets(package)), name
 
 

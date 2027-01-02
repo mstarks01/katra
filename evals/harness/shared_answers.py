@@ -47,7 +47,7 @@ from katra.analysis import control_state
 from katra.claims import FrameworkName
 from katra.early_questions import QUESTION_PRIOR, EarlyQuestion
 from katra.fact_answers import attribute_place, key_ref
-from katra.frameworks import PACKAGES
+from katra.frameworks import TEXT_PACKAGES
 from katra.system_model import (
     UNKNOWN,
     ElementControl,
@@ -63,9 +63,9 @@ OPTIONS: Mapping[FrameworkName, Mapping[str, Any]] = {
 }
 
 #: Each case is read with each framework selected alone. Self-completing: a
-#: package missing from :data:`OPTIONS` raises here.
+#: package with texts of its own and no row in :data:`OPTIONS` raises here.
 SELECTIONS: Mapping[FrameworkName, Mapping[FrameworkName, Mapping[str, Any]]] = {
-    name: {name: OPTIONS[name]} for name in PACKAGES
+    name: {name: OPTIONS[name]} for name in TEXT_PACKAGES
 }
 
 

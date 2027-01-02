@@ -370,7 +370,7 @@ from. A rule change is then arithmetic over the ledger's files.
 
 2. **Bump the framework's version** in `VERSION_FOR`
    (`evals/harness/fingerprint.py`). It is a table keyed by framework, checked
-   against `PACKAGES`, so each package moves on its own.
+   against `TEXT_PACKAGES`, so each package moves on its own.
 
 3. **Move the ledger.** It reads the table you just edited, so there is no
    version to pass. Preview first:

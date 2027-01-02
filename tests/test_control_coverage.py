@@ -18,7 +18,7 @@ from katra.critic_round import Accepted, CriticRound
 from katra.fact_answers import FactAnswer
 from katra.fact_writes import check_fact_answers
 from katra.fan_in import fan_in, returned_to_deferred
-from katra.frameworks import PACKAGES, FrameworkName
+from katra.frameworks import PACKAGES, TEXT_PACKAGES, FrameworkName
 from katra.frameworks.requirement import (
     DraftRequirementRuling,
     RequirementProposal,
@@ -196,10 +196,10 @@ DRAFTS_ON = {
 
 
 def test_the_draft_table_names_each_package():
-    assert set(DRAFTS_ON) == set(PACKAGES)
+    assert set(DRAFTS_ON) == set(TEXT_PACKAGES)
 
 
-@pytest.mark.parametrize("framework", sorted(PACKAGES))
+@pytest.mark.parametrize("framework", sorted(TEXT_PACKAGES))
 class TestEachPackage:
     """The rule reads only ``units`` and ``control_unit_of``, so each package
     takes each case of the scope."""

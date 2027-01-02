@@ -141,9 +141,21 @@ A less-exercised package makes a gap quieter, not smaller:
   package registered without an instrument that reads its record is in that
   state**, which is why `test_every_package_has_an_instrument` exists.
 
+### A framework that is only data
+
+The folder of such a framework holds `framework.toml` and `rules.rego`, and no other
+file. `DATA_ONLY` in `src/katra/frameworks/__init__.py` holds the name of each one,
+and `TEXT_PACKAGES` holds each other package. A table gives a default row to a name of
+`DATA_ONLY` only, or the check of the table compares it with `TEXT_PACKAGES`. So STRIDE
+and ASVS still need a row in each table, and a missing one still fails.
+
+No eval measures a framework that is only data until a person writes its rows.
+`tests/test_planted_framework.py` adds such a folder and one name, with a builder that
+the test supplies, and runs the gate and the tests of the tables.
+
 ## When a new package lands, the question runs backwards
 
-Registering a package is a table edit, so it is small to do and
+Registering a package is one name in `FrameworkName`, so it is small to do and
 wide in what it invalidates. Every framework-shaped decision already in the tree
 needs re-asking against the newcomer, not only the change in front of you.
 
@@ -260,7 +272,7 @@ Eight mechanical instances, each for a narrow question:
 - **The registry checks in the same module** — every carried package is named by
   an instrument and declares a per-case scorer, and neither table names a package
   this build does not carry. These close the second axis: a table stays complete
-  only while something compares it to `PACKAGES`.
+  only while something compares it to `TEXT_PACKAGES`.
 - **`tests/test_case_review.py`** — a step 6 sign-off is checked against every
   framework the case declares, so a review that read one package's reference set
   leaves the case on the unreviewed list.
@@ -270,7 +282,7 @@ Eight mechanical instances, each for a narrow question:
   `tests/test_five_class_read.py`** — the prompt-read table
   `.github/scripts/prompt_outcomes.toml` has a row for the module of each
   **Finding Kind**, and the row names the texts of the frameworks of that kind.
-  For every package in `PACKAGES`, the test compares the texts that the table
+  For every package in `TEXT_PACKAGES`, the test compares the texts that the table
   asks for with the texts the package declares: its output contract, its critic part, its
   severity rubric where its record grades, its lane closing where it declares
   one, and each lane's skill. A new framework adds its texts to the row of its
