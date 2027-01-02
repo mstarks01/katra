@@ -54,8 +54,13 @@ no framework. So no reader of a package changes.
 ### 3. The read class of a predicate
 
 katra reads `rules.rego` and the `informed_by` of `rules.toml` for the names of
-predicates, and no comment. Each one that they name is `required`. `framework.toml` lists each other
-one as `evidence` or `unused`. The gate refuses a predicate with no class or with two.
+predicates, and no comment. Each one that they name is `required`. `framework.toml`
+lists each other one as `evidence` or `unused`. The gate refuses a predicate with no
+class or with two.
+
+A rule can also reach a predicate with no name in quotation marks: `facts[e].destination`,
+or a loop over all predicates. katra does not find that read, so the author lists the
+predicate. A wrong class changes only what the framework itself gets.
 
 ### 4. The folder is untrusted
 

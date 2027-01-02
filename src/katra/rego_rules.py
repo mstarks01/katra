@@ -327,8 +327,9 @@ def _texts_of(rules: str) -> frozenset[str]:
 class LeadRules(NamedTuple):
     """What a rule folder gives to its package. ``precondition_facts`` names the
     facts that can decide ``precondition``. ``reads`` holds each text of
-    ``rules.rego`` outside its comments, so each predicate that a condition reads, and
-    each predicate that a rule names in ``informed_by``."""
+    ``rules.rego`` outside its comments, so each predicate that it names in quotation
+    marks, and each one that a rule names in ``informed_by``. It does not hold a
+    predicate that a rule reaches with a dot or with a loop over all predicates."""
 
     rules: tuple[Rule, ...]
     precondition: Callable[[SystemGraph], PreconditionResult]
