@@ -108,9 +108,10 @@ tokens and the same `DECLARED_COPYLEFT` table to `image_decoder/Cargo.lock` and
 rule engine as static binaries that hold the code of their crates. The lint reads
 each licence from the `Cargo.toml` of the fetched crate under
 `$CARGO_HOME/registry/src/`, because the lock file states no licence. Where a
-crate is not fetched, the lint fails and names the fetch step. The `rust` stage of the `Dockerfile` puts the licence files of each crate
-in `/app/rust_licences/` of the image, and the copyright file of the Rust
-standard library, which also covers the musl libc that each static binary holds.
+crate is not fetched, the lint fails and names the fetch step. The `rust` stage
+of the `Dockerfile` puts the licence files of each crate in
+`/app/rust_licences/` of the image, and the copyright file of the Rust standard
+library, which also covers the musl libc that each static binary holds.
 
 ## When you vendor a file
 

@@ -136,7 +136,7 @@ class FactText(BaseModel):
 
     key: Slug
     form: Literal["words", "basis", "value", "subject"]
-    of: tuple[PredicateName, ...] = ()
+    of: frozenset[PredicateName] = frozenset()
 
 
 class RuleText(BaseModel):
