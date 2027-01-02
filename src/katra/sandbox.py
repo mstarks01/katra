@@ -396,7 +396,7 @@ READER_DENIED: Mapping[SystemCall, int] = {
     "open_by_handle_at": errno.EPERM,
 }
 
-#: The calls come from a trace of the decoder on each of its six formats and
+#: The calls come from a trace of the decoder on each of its formats and
 #: on the shrink: the start of musl and of the Rust runtime, the reads of
 #: stdin, the writes of stdout and stderr, the memory calls, and the exit. The
 #: decoder opens no file, starts no thread and no process, and sends no signal,

@@ -6,8 +6,8 @@
 //! the decoder makes. Its first argument is the memory budget in bytes: the
 //! limit of its address space in the launcher.
 //!
-//! The decoder reads PNG, JPEG, WebP, GIF, BMP and TIFF, and refuses each
-//! other format. It reads the width and the height from the header, and it
+//! The decoder reads PNG, JPEG, WebP, GIF and BMP, and refuses each other
+//! format. It reads the width and the height from the header, and it
 //! refuses an image above `MAX_SIDE` on a side, above `MAX_PIXELS` or above
 //! `MAX_BYTES` of pixel data, or whose decode does not fit in the memory
 //! budget, before it decodes the pixels. It keeps the first
@@ -47,17 +47,15 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbaIm
 
 /// The formats that the decoder reads, and the copies of the pixel data that
 /// the decoder of each format can hold at its peak, measured at 50
-/// megapixels. A PNG of 200 MB peaks at 392 MB, one copy. A TIFF of 200 MB
-/// peaks at 587 MB: the TIFF decoder holds a second copy. A GIF frame inside
-/// a larger canvas is a second copy (440 MB). A progressive JPEG holds its
-/// coefficients beside the output, about two more copies (441 MB).
-const PIXEL_COPIES: [(ImageFormat, u64); 6] = [
+/// megapixels. A PNG of 200 MB peaks at 392 MB, one copy. A GIF
+/// frame inside a larger canvas is a second copy (440 MB). A progressive JPEG
+/// holds its coefficients beside the output, about two more copies (441 MB).
+const PIXEL_COPIES: [(ImageFormat, u64); 5] = [
     (ImageFormat::Png, 1),
     (ImageFormat::Jpeg, 3),
     (ImageFormat::WebP, 1),
     (ImageFormat::Gif, 2),
     (ImageFormat::Bmp, 1),
-    (ImageFormat::Tiff, 2),
 ];
 
 /// The longest side of a source image, in pixels.

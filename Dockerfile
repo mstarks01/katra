@@ -22,7 +22,7 @@ RUN npm run build \
     && npm sbom --sbom-format cyclonedx --omit dev > dist/sbom.cdx.json
 
 # The image decoder (#2589): a static binary on the Rust `image` crate, with
-# the PNG, JPEG, WebP, GIF, BMP and TIFF decoders only. rust-toolchain.toml
+# the PNG, JPEG, WebP, GIF and BMP decoders only. rust-toolchain.toml
 # pins the Rust release and adds the static musl target, and
 # .cargo/config.toml selects that target. Cargo checks each locked crate
 # against the hash in Cargo.lock. The static binary holds the code of its
