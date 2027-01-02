@@ -11,9 +11,10 @@
 The Python packages of the image take 289 MB before bytecode. Some wheels
 that katra needs carry large files that the app never loads: litellm's Rust
 library, the web UI of litellm's proxy server, the developer web UI of ADK,
-the botocore models of the AWS services that katra does not call, and the
-Hugging Face download tools. The lockfile cannot drop them, because they ship
-inside the wheels, or because a package that katra needs requires them.
+and the botocore models of the AWS services that katra does not call. The
+lockfile cannot drop them, because they ship inside the wheels. Some packages
+that katra needs also require a whole package that katra never imports: the
+Hugging Face download tools, `graphviz` and `watchdog`.
 
 A trace of each katra import (2026-12-04, offline) loaded none of these files.
 The code of the libraries agrees:
@@ -62,13 +63,15 @@ import of `huggingface_hub` fails, litellm catches the error and counts with
 tiktoken. The offline trace gives that count with the Hugging Face tools
 present too, because the download fails. katra itself counts no tokens.
 
+`openai` requires `tqdm`, and no `openai` module imports it. `google-adk`
+requires `graphviz` and `watchdog`, and only the modules under
+`google/adk/cli` import them.
+
 ## Decision
 
 **The table `[tool.katra.image-cuts]` in `pyproject.toml` holds each listed
 path, with its reason.** A listed path is a path under `site-packages` that
-the build deletes. The lockfile
-does not change, so Dependabot and the version pins work as before. The value
-of a key has one of two shapes:
+the build deletes. The value of a key has one of two shapes:
 
 - a string, the reason: the key lists the file or the folder at that path;
 - a table of `reason` and `keep`: the key lists each folder inside the folder
@@ -81,23 +84,31 @@ of a key has one of two shapes:
 | `litellm/proxy/_experimental/out` | 16.5 MB |
 | `litellm/proxy/swagger` | 1.7 MB |
 | `google/adk/cli/browser` | 8.3 MB |
-| `huggingface_hub` | 3.0 MB |
-| `hf_xet` | 12.1 MB |
-| `fsspec` | 0.7 MB |
-| `tqdm` | 0.2 MB |
 | each folder of `botocore/data`, except `s3`, `rds`, `sts`, `sso`, `sso-oidc` and `signin` | 16.4 MB, 425 folders |
 
-The sizes are of litellm 1.104.0, google-adk 2.5.0, botocore 1.43.89,
-huggingface-hub 1.25.1, hf-xet 1.5.2, fsspec 2026.6.0 and tqdm 4.70.0. The
+The sizes are of litellm 1.104.0, google-adk 2.5.0 and botocore 1.43.89. The
 keep table makes the rule for `botocore/data`, so the build also deletes the
 model of each new service that a botocore update adds. A client of a new AWS
 service in the app needs its name in the keep table:
 `tests/test_container_image.py` holds the keep table to each call of the app
 that starts a client of an AWS service.
 
-The build deletes the folders of each package and keeps its `dist-info`
-folder. So `pip check` finds each requirement of `tokenizers`, litellm and
-openai, and each version pin stays visible to a scanner.
+The build keeps the `dist-info` folder of each changed package, so each
+version pin stays visible to a scanner.
+
+**`exclude-dependencies` in `[tool.uv]` of `pyproject.toml` holds each whole
+package that katra does not use**: `huggingface-hub`, `hf-xet`, `fsspec`,
+`tqdm`, `graphviz` and `watchdog`. uv leaves them out of the lockfile, so no
+install from the lockfile has them: not the image, a checkout or CI. Three
+limits follow:
+
+- Only uv reads the list. An install of the katra wheel with pip brings the six
+  packages.
+- `pip check` reports each of the six that a package requires as not installed.
+- A litellm, openai or google-adk update can start to import one of the six. CI
+  runs the full suite and the image checks without them, so the import fails
+  there with an error that names the module. The repair is to delete the
+  package from the list and to lock again.
 
 **`src/image_cuts.py` is the one reader of the table.** It uses only the
 standard library. The `python-deps` stage of the `Dockerfile` copies it and
@@ -126,7 +137,7 @@ suite.
 **The RECORD file of each changed package still lists the deleted files.**
 A tool that checks an installed package against its RECORD file, and some
 image scanners, can report the files as missing. `pip check` reads only the
-dependencies of each package, so it does not report them.
+dependencies of each package, so it does not report the deleted files.
 
 ## Considered options
 
@@ -142,6 +153,9 @@ dependencies of each package, so it does not report them.
   the list does not delete.
 - **Keep only `bedrock-runtime`, `s3` and `sts`.** Rejected: the trace loads
   no `bedrock-runtime` model, and the `rds` IAM token loads the `rds` model.
+- **Keep the Hugging Face tools in the lockfile, and delete their folders in
+  the image.** Rejected: a checkout and CI then install packages that the image
+  does not have.
 - **Keep the Hugging Face tools.** Rejected: no path of the app loads them.
   Only a token count of a Llama or Cohere model downloads a tokenizer through
   them, and the image job runs with no network. A failed import gives the
