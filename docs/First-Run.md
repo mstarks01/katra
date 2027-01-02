@@ -682,9 +682,10 @@ that checks a package against its RECORD file, and some image scanners, can
 report them as missing.
 
 The lockfile excludes six packages that litellm, tokenizers, openai and
-google-adk require and that katra does not use. `exclude-dependencies` in
-`pyproject.toml` lists them. So `pip check` reports them as not installed, and
-the `web` and `api_server` commands of `adk` do not run.
+google-adk require, directly or through another package, and that katra does
+not use. `exclude-dependencies` in `pyproject.toml` lists them. So `pip check`
+reports `huggingface-hub`, `tqdm`, `graphviz` and `watchdog` as not installed,
+and the `web`, `api_server` and `conformance` commands of `adk` do not run.
 
 `docker stop` sends `SIGTERM`, and the app stops. A job that runs at that time
 does not continue: the next start fails it with a message, and keeps each

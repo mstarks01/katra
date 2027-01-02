@@ -171,10 +171,10 @@ override-dependencies = [
     "opentelemetry-api==1.45.2",
     "opentelemetry-sdk==1.45.2",
 ]
-# The excluded packages: no path of katra imports them (ADR 0161). litellm,
-# tokenizers and openai require huggingface-hub and tqdm, and huggingface-hub
-# requires hf-xet and fsspec. google-adk requires graphviz and watchdog, and
-# only its command line imports them. When an update of one of these packages
+# The excluded packages: no path of katra imports them (ADR 0161). litellm and
+# tokenizers require huggingface-hub, which requires hf-xet, fsspec and tqdm.
+# openai requires tqdm. google-adk requires graphviz and watchdog, and only
+# its command line imports them. When an update of one of these packages
 # fails a check with "No module named" and an excluded package, delete that
 # package here and run `uv lock`. uv alone reads this list: pip installs the
 # six packages.

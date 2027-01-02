@@ -8,13 +8,12 @@
 
 ## Context
 
-The Python packages of the image take 289 MB before bytecode. Some wheels
-that katra needs carry large files that the app never loads: litellm's Rust
-library, the web UI of litellm's proxy server, the developer web UI of ADK,
-and the botocore models of the AWS services that katra does not call. The
-lockfile cannot drop them, because they ship inside the wheels. Some packages
-that katra needs also require a whole package that katra never imports: the
-Hugging Face download tools, `graphviz` and `watchdog`.
+The Python packages of the image took 289 MB before bytecode on 2026-12-04,
+with no package excluded and no file deleted. Some wheels that katra needs
+carry large files that the app never loads: litellm's Rust library, the web UI
+of litellm's proxy server, the developer web UI of ADK, and the botocore models
+of the AWS services that katra does not call. The lockfile cannot drop them,
+because they ship inside the wheels.
 
 A trace of each katra import (2026-12-04, offline) loaded none of these files.
 The code of the libraries agrees:
@@ -63,9 +62,11 @@ import of `huggingface_hub` fails, litellm catches the error and counts with
 tiktoken. The offline trace gives that count with the Hugging Face tools
 present too, because the download fails. katra itself counts no tokens.
 
-`openai` requires `tqdm`, and no `openai` module imports it. `google-adk`
-requires `graphviz` and `watchdog`, and only the modules under
-`google/adk/cli` import them.
+Some packages that katra needs require a whole package that katra never
+imports. litellm and `tokenizers` require `huggingface-hub`, which requires
+`hf-xet`, `fsspec` and `tqdm`. `openai` requires `tqdm`, and no `openai` module
+imports it. `google-adk` requires `graphviz` and `watchdog`, and only the
+modules under `google/adk/cli` import them.
 
 ## Decision
 
@@ -104,11 +105,14 @@ limits follow:
 
 - Only uv reads the list. An install of the katra wheel with pip brings the six
   packages.
-- `pip check` reports each of the six that a package requires as not installed.
+- `pip check` reports `huggingface-hub`, `tqdm`, `graphviz` and `watchdog` as
+  not installed.
 - A litellm, openai or google-adk update can start to import one of the six. CI
-  runs the full suite and the image checks without them, so the import fails
-  there with an error that names the module. The repair is to delete the
-  package from the list and to lock again.
+  runs the full suite and the image checks without them. An import that they
+  run, and that the library does not catch, fails with an error that names the
+  module. The repair is to delete the package from the list and to lock again.
+  An import that the library catches, as in the token counter of litellm, does
+  not fail CI.
 
 **`src/image_cuts.py` is the one reader of the table.** It uses only the
 standard library. The `python-deps` stage of the `Dockerfile` copies it and
