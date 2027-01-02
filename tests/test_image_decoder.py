@@ -207,9 +207,7 @@ def test_a_file_in_another_format_is_refused_with_the_accepted_formats(data):
     refusal = _refused(data)
 
     assert refusal.cause == "format"
-    assert refusal.message == (
-        "The file is not a PNG, JPEG, WebP, GIF or BMP image."
-    )
+    assert refusal.message == ("The file is not a PNG, JPEG, WebP, GIF or BMP image.")
 
 
 @pytest.mark.parametrize(
