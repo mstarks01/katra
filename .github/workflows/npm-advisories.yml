@@ -1,0 +1,70 @@
+# Compares each package-lock.json that git tracks with the npm registry's list
+# of known vulnerabilities. It finds only what somebody reported to that list.
+#
+# The check has its own workflow, because a new report appears with no change in
+# the repository. The weekly run finds a new report, and a pull request runs the
+# check only where it changes a package-lock.json or the check. A report for a
+# Rust package does not fail it: rust-advisories.yml holds that check.
+#
+# A failed weekly run sends a notification to the GitHub user who last changed
+# the `cron` line, and the Actions tab shows the run as failed.
+#
+# The job fails on a vulnerability of any severity, on a list that it cannot
+# fetch and on a tree with no package-lock.json. It reads the packages that only
+# build the diagram reader too, because such a package runs in the image build
+# and writes the code that the image ships.
+name: npm advisories
+
+on:
+  pull_request:
+    paths:
+      - "**/package-lock.json"
+      - "diagram_reader/.node-version"
+      - ".github/workflows/npm-advisories.yml"
+  schedule:
+    - cron: "37 13 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  advisories:
+    name: Known vulnerabilities in the locked npm packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # npm comes with the pinned Node release.
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: diagram_reader/.node-version
+
+      # npm reads the lock file, installs nothing and runs no script.
+      #
+      # The audit reads a copy of the lock file outside the checkout, because npm
+      # reads an .npmrc beside the lock file, and that file can turn the check
+      # off.
+      - name: Compare each package-lock.json with the list
+        run: |
+          set -euo pipefail
+          mapfile -d '' -t locks < <(git ls-files -z -- ':(glob)**/package-lock.json')
+          if (( ${#locks[@]} == 0 )); then
+            echo "git tracks no package-lock.json, so the check read nothing" >&2
+            exit 1
+          fi
+          tree=$PWD
+          cd "$RUNNER_TEMP"
+          failed=0
+          for lock in "${locks[@]}"; do
+            echo "== $lock"
+            cp "$tree/$lock" package-lock.json
+            npm audit --package-lock-only || failed=1
+          done
+          exit "$failed"

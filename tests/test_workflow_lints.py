@@ -1009,47 +1009,72 @@ def test_the_conformance_host_name_resolves_to_the_runner_before_any_request():
     assert pins and pins[0] < requests[0]
 
 
-RUST_ADVISORIES = WORKFLOW_DIR / "rust-advisories.yml"
-
-#: A stand-in for ``cargo-audit`` that fails on a lock file with the text
-#: ``vulnerable``. It passes each file where its current folder holds a
-#: configuration, which can turn the real program off.
-_AUDIT_STUB = """#!/bin/bash
-[ -e .cargo/audit.toml ] || ! grep -q vulnerable "${3#--file=}"
-"""
+#: For each advisory check: its workflow, the lock file that it reads, a
+#: configuration that can turn its program off, the name of the program, and a
+#: stand-in for the program. The stand-in fails on a lock file with the text
+#: ``vulnerable``, and passes each file where its current folder holds the
+#: configuration.
+_ADVISORY_CHECKS = {
+    "rust": (
+        "rust-advisories.yml",
+        "Cargo.lock",
+        ".cargo/audit.toml",
+        "cargo-audit",
+        '[ -e .cargo/audit.toml ] || ! grep -q vulnerable "${3#--file=}"',
+    ),
+    "npm": (
+        "npm-advisories.yml",
+        "package-lock.json",
+        ".npmrc",
+        "npm",
+        "[ -e .npmrc ] || ! grep -q vulnerable package-lock.json",
+    ),
+}
 
 
 @pytest.mark.parametrize(
-    ("locks", "passes"),
+    ("workflow", "lock", "config", "program", "stub"),
+    _ADVISORY_CHECKS.values(),
+    ids=list(_ADVISORY_CHECKS),
+)
+@pytest.mark.parametrize(
+    ("folders", "passes"),
     [
-        ({"Cargo.lock": "clean", "b/Cargo.lock": "clean"}, True),
-        ({"Cargo.lock": "vulnerable", "b/Cargo.lock": "clean"}, False),
-        ({"Cargo.lock": "clean", "a/b/Cargo.lock": "vulnerable"}, False),
+        ({"": "clean", "b/": "clean"}, True),
+        ({"": "vulnerable", "b/": "clean"}, False),
+        ({"": "clean", "a/b/": "vulnerable"}, False),
         ({}, False),
     ],
     ids=["clean", "first vulnerable", "last vulnerable", "no lock file"],
 )
-def test_the_advisory_check_reads_each_tracked_lock_file(tmp_path, locks, passes):
-    """The check reads each ``Cargo.lock`` that git tracks, and fails where one
-    of them fails or where git tracks none. A configuration of
-    ``cargo-audit`` in the tree has no effect."""
+def test_an_advisory_check_reads_each_tracked_lock_file(
+    tmp_path, workflow, lock, config, program, stub, folders, passes
+):
+    """An advisory check reads each lock file of its kind that git tracks, and
+    fails where one of them fails or where git tracks none. A configuration of
+    its program in the tree has no effect."""
     tree, runner_temp = tmp_path / "tree", tmp_path / "runner"
     runner_temp.mkdir()
-    stub = runner_temp / "cargo-audit"
-    stub.write_text(_AUDIT_STUB, encoding="utf-8")
-    stub.chmod(0o755)
+    stand_in = runner_temp / program
+    stand_in.write_text(f"#!/bin/bash\n{stub}\n", encoding="utf-8")
+    stand_in.chmod(0o755)
     subprocess.run(["git", "init", "-q", tree], check=True)
-    for name, text in {".cargo/audit.toml": "", **locks}.items():
+    locks = {f"{folder}{lock}": text for folder, text in folders.items()}
+    for name, text in {config: "", **locks}.items():
         (tree / name).parent.mkdir(parents=True, exist_ok=True)
         (tree / name).write_text(text, encoding="utf-8")
     subprocess.run(["git", "-C", tree, "add", "."], check=True)
-    workflow = RUST_ADVISORIES.read_text(encoding="utf-8")
-    script = textwrap.dedent(workflow.rpartition("run: |\n")[2])
+    source = (WORKFLOW_DIR / workflow).read_text(encoding="utf-8")
+    script = textwrap.dedent(source.rpartition("run: |\n")[2])
 
     result = subprocess.run(
         ["bash", "-c", script],
         cwd=tree,
-        env=os.environ | {"RUNNER_TEMP": str(runner_temp)},
+        env=os.environ
+        | {
+            "RUNNER_TEMP": str(runner_temp),
+            "PATH": f"{runner_temp}:{os.environ['PATH']}",
+        },
         capture_output=True,
         text=True,
         check=False,
