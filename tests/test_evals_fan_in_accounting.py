@@ -17,7 +17,7 @@ from evals.harness.run import main
 from katra.candidates import CandidateSet
 from katra.claims import QuoteCandidate
 from katra.fan_in import fan_in
-from katra.frameworks import PACKAGES, schemas_for
+from katra.frameworks import PACKAGES, TEXT_PACKAGES, schemas_for
 from katra.frameworks.requirement import RequirementProposal
 from katra.graph_api import RecordGraph
 from katra.report import Report
@@ -40,7 +40,7 @@ def _accounted(stride_batches, sources=SOURCES):
 
 
 def test_every_package_has_a_stored_batch_type():
-    assert set(fan_in_accounting.ARCHIVED_BATCHES) == set(PACKAGES)
+    assert set(fan_in_accounting.ARCHIVED_BATCHES) == set(TEXT_PACKAGES)
     for name, batch in fan_in_accounting.ARCHIVED_BATCHES.items():
         assert issubclass(batch, schemas_for(name).proposals)
 

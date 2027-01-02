@@ -33,6 +33,7 @@ from katra.claims import FRAMEWORK_NAMES, UnknownRef
 from katra.errors import ConfigError
 from katra.framework_views import unread_predicates
 from katra.frameworks import (
+    DATA_ONLY_FILES,
     FrameworkPackageError,
     framework_display_name,
     unprojected_predicates,
@@ -88,7 +89,6 @@ logger = logging.getLogger(__name__)
 #: after ``katra.``. Read it through the module, so that one list decides.
 VIEW_NAMES: tuple[str, ...] = ("example_standard",)
 
-VIEW_FILES = frozenset({"framework.toml", "rules.rego"})
 MAX_RULE_BYTES = 262_144
 MAX_REQUIREMENTS = 300
 #: The most subjects of one requirement, and the most facts that one view shows.
@@ -234,7 +234,7 @@ def _loaded(name: str) -> ViewFramework | str:
     folder that fails."""
     root = DEFAULT_FRAMEWORKS_DIR / name
     try:
-        check_files(root, VIEW_FILES)
+        check_files(root, DATA_ONLY_FILES)
         file, _ = read_part(root, "framework.toml", ViewFile, tomllib.loads)
         rules = read_data_file(root / "rules.rego", MAX_RULE_BYTES)
         framework = ViewFramework(name, file, rules)

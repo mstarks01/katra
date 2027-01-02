@@ -233,7 +233,7 @@ change, the maintainer must rewrite each merged sitting to the new keys
 (`evals/VOTING.md`).
 
 **The version is not one global default.** It is `VERSION_FOR`, a table keyed by
-framework, checked against `PACKAGES` and declared in
+framework, checked against `TEXT_PACKAGES` and declared in
 `tests/test_framework_neutrality.py`:
 
 | Package | Version | Why |
@@ -422,12 +422,12 @@ A key that holds its place relates no two findings whose places share no
 element, so the place test changes no pair of such a key.
 
 `PACKAGE_SCORERS` in `evals/harness/instruments.py` is the table this follows,
-and it is checked against `PACKAGES`. A fingerprint rule keyed by framework must
+and it is checked against `TEXT_PACKAGES`. A fingerprint rule keyed by framework must
 be checked the same way: a table nobody compares to its registry fails as
 quietly as an `if`.
 
 **Identity validation is keyed too**, by `IDENTITY_VALIDATION` in
-`evals/harness/calibration.py`, checked against `PACKAGES` in
+`evals/harness/calibration.py`, checked against `TEXT_PACKAGES` in
 `tests/test_framework_neutrality.py`. Which evidence a package needs follows
 from its claim type:
 

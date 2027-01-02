@@ -20,6 +20,7 @@ from evals.harness.reference import load_corpus
 from katra.claims import Claim
 from katra.frameworks import (
     PACKAGES,
+    TEXT_PACKAGES,
     FrameworkPackage,
     FrameworkPackageError,
     Unit,
@@ -180,7 +181,7 @@ def replayed_claims() -> list[Claim]:
 
 
 def test_the_replay_reads_claims_of_each_package(replayed_claims):
-    assert {claim.framework for claim in replayed_claims} == set(PACKAGES)
+    assert {claim.framework for claim in replayed_claims} == set(TEXT_PACKAGES)
 
 
 def test_control_unit_of_names_a_unit_of_the_set_for_each_replayed_claim(

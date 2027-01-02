@@ -26,6 +26,7 @@ from katra.frameworks import (
     OUTPUT_DOC,
     PACKAGES,
     SEVERITY_RUBRIC_DOC,
+    TEXT_PACKAGES,
 )
 from tests.source_tree import MODEL_TEXT, matching, module_file, prompt_files
 from tests.test_workflow_lints import _filter_paths
@@ -516,7 +517,7 @@ def _package_texts(name: FrameworkName) -> set[str]:
     }
 
 
-@pytest.mark.parametrize("name", sorted(PACKAGES))
+@pytest.mark.parametrize("name", sorted(TEXT_PACKAGES))
 @pytest.mark.parametrize("file", sorted(DATA_FILES))
 def test_a_data_file_of_a_package_asks_for_the_texts_the_package_declares(name, file):
     asked = check.prompts_to_read([f"frameworks/{name}/{file}"], READERS, REPO_ROOT)
@@ -524,7 +525,7 @@ def test_a_data_file_of_a_package_asks_for_the_texts_the_package_declares(name, 
     assert set(asked) == _package_texts(name)
 
 
-@pytest.mark.parametrize("name", sorted(PACKAGES))
+@pytest.mark.parametrize("name", sorted(TEXT_PACKAGES))
 def test_a_package_module_asks_for_the_texts_the_package_declares(name):
     """The package rows against the registry: a change of the module that holds the
     record of a package asks for each text that package declares, and for no text

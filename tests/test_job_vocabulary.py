@@ -188,8 +188,8 @@ EDITS: tuple[tuple[str, str, str], ...] = (
     ("claims.py", "FrameworkName = Literal[", '"third", '),
     (
         "frameworks/__init__.py",
-        "_REGISTERED: Mapping[FrameworkName, tuple[FrameworkPackage, FrameworkSchemas]] = {\n",
-        '"third": _third(), ',
+        "    from katra.frameworks.threat import threat_framework\n",
+        '    if name == "third":\n        return _third()\n',
     ),
     (
         "frameworks/__init__.py",

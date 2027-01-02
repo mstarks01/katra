@@ -15,7 +15,7 @@ here are the structure the composition depends on, the rule that each rule
 retrieves something, the rule that the count cap drops no matched document, and
 the token caps that bound the text of each lane.
 
-**Over :data:`~katra.frameworks.PACKAGES`, not over one directory.**
+**Over :data:`~katra.frameworks.TEXT_PACKAGES`, not over one directory.**
 Both packages ship a corpus and every check below runs over both, so a new
 package's corpus is linted with no edit here (#272). A check that names one
 package's directory would leave another package's documents unlinted.
@@ -26,7 +26,7 @@ from __future__ import annotations
 import pytest
 
 from evals.harness.paths import REPO_ROOT
-from katra.frameworks import PACKAGES, FrameworkName, validate_package
+from katra.frameworks import PACKAGES, TEXT_PACKAGES, FrameworkName, validate_package
 from katra.knowledge import MAX_DOCUMENTS
 from katra.markdown_loader import (
     MarkdownLoader,
@@ -83,7 +83,7 @@ def loader_for(framework: str) -> MarkdownLoader:
 #: per-document checks parametrize across the registry rather than one tree.
 ALL_DOCUMENTS = [
     (framework, kind, name)
-    for framework in PACKAGES
+    for framework in TEXT_PACKAGES
     for kind in ("notes", "cases")
     for name in documents(framework, kind)
 ]
@@ -102,7 +102,7 @@ def test_each_package_passes_the_gate(framework):
     validate_package(PACKAGES[framework], FRAMEWORKS_DIR / framework)
 
 
-@pytest.mark.parametrize("framework", list(PACKAGES))
+@pytest.mark.parametrize("framework", list(TEXT_PACKAGES))
 def test_every_rule_can_retrieve_something(framework):
     """A lead with no reference material behind it is a gap in the corpus.
 
@@ -152,7 +152,7 @@ class TestDocumentStructure:
         sections = split_sections(loader_for(framework).load(f"cases/{name}"))
         assert sections["Ruling"].lower().startswith(("accepted", "rejected"))
 
-    @pytest.mark.parametrize("framework", list(PACKAGES))
+    @pytest.mark.parametrize("framework", list(TEXT_PACKAGES))
     def test_the_library_carries_rejections_as_well_as_findings(self, framework):
         """Half the reason the library exists.
 
@@ -181,7 +181,7 @@ class TestBudget:
     """Lanes retrieve independently; a document's cost is paid per lane."""
 
     @pytest.mark.parametrize("kind", ["notes", "cases"])
-    @pytest.mark.parametrize("framework", list(PACKAGES))
+    @pytest.mark.parametrize("framework", list(TEXT_PACKAGES))
     def test_the_count_cap_drops_no_document(self, framework: FrameworkName, kind: str):
         """No lane can match more documents than the cap, on any model.
 

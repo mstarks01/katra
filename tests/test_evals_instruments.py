@@ -39,7 +39,7 @@ from evals.harness.ledger import Ledger
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_case
 from katra.claims import FrameworkName
-from katra.frameworks import PACKAGES
+from katra.frameworks import TEXT_PACKAGES
 from tests.factories import sample_report
 from tests.test_asvs import _block as asvs_block
 
@@ -59,7 +59,7 @@ def empty_run(frameworks: tuple[FrameworkName, ...]) -> ModeRun:
 class TestOneFrameworkRunsAlone:
     """Each package, swept on its own, consults exactly its own instruments."""
 
-    @pytest.mark.parametrize("framework", sorted(PACKAGES))
+    @pytest.mark.parametrize("framework", sorted(TEXT_PACKAGES))
     def test_a_lone_package_has_at_least_one_instrument(self, framework):
         """A sweep of one package measures something.
 
@@ -76,7 +76,7 @@ class TestOneFrameworkRunsAlone:
             " reads its record"
         )
 
-    @pytest.mark.parametrize("framework", sorted(PACKAGES))
+    @pytest.mark.parametrize("framework", sorted(TEXT_PACKAGES))
     def test_a_lone_package_skips_another_package_s_instruments(self, framework):
         """Nothing that reads a record this sweep never produced is consulted."""
         wrong = [
@@ -90,7 +90,7 @@ class TestOneFrameworkRunsAlone:
             " another package's record"
         )
 
-    @pytest.mark.parametrize("framework", sorted(PACKAGES))
+    @pytest.mark.parametrize("framework", sorted(TEXT_PACKAGES))
     def test_a_lone_package_renders_without_raising(self, framework, capsys):
         """Both halves of the table print, over a sweep that measured nothing."""
         sweep = Sweep(run=empty_run((framework,)))
@@ -98,7 +98,7 @@ class TestOneFrameworkRunsAlone:
         render_all(sweep, scored=True)
         capsys.readouterr()
 
-    @pytest.mark.parametrize("framework", sorted(PACKAGES))
+    @pytest.mark.parametrize("framework", sorted(TEXT_PACKAGES))
     def test_a_lone_package_writes_every_artifact_key(self, framework):
         """The artifact's shape does not depend on which frameworks ran.
 
@@ -107,7 +107,7 @@ class TestOneFrameworkRunsAlone:
         only the second one is true. So ``applies_to`` gates the rendering and
         never the record.
         """
-        every = set(artifact_blocks(Sweep(run=empty_run(tuple(PACKAGES)))))
+        every = set(artifact_blocks(Sweep(run=empty_run(tuple(TEXT_PACKAGES)))))
         alone = set(artifact_blocks(Sweep(run=empty_run((framework,)))))
         assert alone == every
 
@@ -119,7 +119,7 @@ class TestTheTableCoversTheArtifact:
         """A collision raises rather than letting the later entry win."""
         owners: dict[str, str] = {}
         for name, instrument in INSTRUMENTS.items():
-            for key in instrument.artifact(Sweep(run=empty_run(tuple(PACKAGES)))):
+            for key in instrument.artifact(Sweep(run=empty_run(tuple(TEXT_PACKAGES)))):
                 assert key not in owners, (
                     f"{name!r} and {owners[key]!r} both write {key!r}"
                 )
@@ -133,7 +133,7 @@ class TestTheTableCoversTheArtifact:
         writes one key fewer, and every aggregate over it still reads as a valid
         sweep that measured nothing.
         """
-        assert set(artifact_blocks(Sweep(run=empty_run(tuple(PACKAGES))))) == {
+        assert set(artifact_blocks(Sweep(run=empty_run(tuple(TEXT_PACKAGES))))) == {
             "attribute_aggregate",
             "grounds",
             "grounds_failures",
@@ -172,7 +172,7 @@ class TestTheScoredSplit:
 
     def test_the_run_level_instruments_render_before_scoring(self, capsys):
         """A sweep whose scoring pass failed still prints the run-level half."""
-        sweep = Sweep(run=empty_run(tuple(PACKAGES)))
+        sweep = Sweep(run=empty_run(tuple(TEXT_PACKAGES)))
         render_all(sweep, scored=False)
         printed = capsys.readouterr().out
         assert "coverage:" in printed
@@ -247,7 +247,7 @@ class TestTheDeclaredKeysAreTheWrittenKeys:
     @pytest.mark.parametrize("name", sorted(INSTRUMENTS))
     def test_each_instrument_writes_the_keys_it_declares(self, name):
         instrument = INSTRUMENTS[name]
-        written = instrument.artifact(Sweep(run=empty_run(tuple(PACKAGES))))
+        written = instrument.artifact(Sweep(run=empty_run(tuple(TEXT_PACKAGES))))
         assert set(written) == set(instrument.keys)
 
     def test_the_declared_set_is_the_envelope_plus_every_instrument(self):
@@ -277,7 +277,7 @@ class TestTheDeclaredKeysAreTheWrittenKeys:
         )
         from katra.certification import CertifyResult
 
-        run = empty_run(tuple(PACKAGES))
+        run = empty_run(tuple(TEXT_PACKAGES))
         artifact = build_artifact(
             mode="analysis",
             cases=[],
@@ -305,7 +305,7 @@ class TestTheDeclaredKeysAreTheWrittenKeys:
         from evals.harness.artifact import RepoCommit, build_artifact
         from katra.certification import CertifyResult
 
-        run = replace(empty_run(tuple(PACKAGES)), charges={"extract": 0.003})
+        run = replace(empty_run(tuple(TEXT_PACKAGES)), charges={"extract": 0.003})
         artifact = build_artifact(
             mode="analysis",
             cases=[],
@@ -326,19 +326,19 @@ class TestASweepReadsEachDerivedValueOnce:
     """The console line and the artifact value come from one computation."""
 
     def test_the_pooled_coverage_is_one_object(self):
-        sweep = Sweep(run=empty_run(tuple(PACKAGES)))
+        sweep = Sweep(run=empty_run(tuple(TEXT_PACKAGES)))
 
         assert sweep.lanes is sweep.lanes
 
     def test_the_filler_rows_are_one_object(self):
-        sweep = Sweep(run=empty_run(tuple(PACKAGES)))
+        sweep = Sweep(run=empty_run(tuple(TEXT_PACKAGES)))
 
         assert sweep.filler_rows is sweep.filler_rows
 
     def test_a_scored_sweep_starts_its_own_cache(self):
         from dataclasses import replace
 
-        sweep = Sweep(run=empty_run(tuple(PACKAGES)))
+        sweep = Sweep(run=empty_run(tuple(TEXT_PACKAGES)))
         lanes = sweep.lanes
 
         assert replace(sweep, scores=()).lanes is not lanes

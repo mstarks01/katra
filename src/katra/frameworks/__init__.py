@@ -15,10 +15,11 @@ it in its folder, because a contract that required one would exclude the
 frameworks that publish none.
 
 The folder ``frameworks/<name>/`` describes a package as data, and
-:mod:`katra.frameworks.folder` makes the package from it. Registration is a table
-edit. There is no entry point, no import by name from config, and no path in a
-config file, because a package writes into a ``strong``-tier prompt. External
-plugin loading is out of scope for this architecture.
+:mod:`katra.frameworks.folder` makes the package from it. A name of
+:data:`~katra.claims.FrameworkName` registers it. There is no entry point, no
+import by name from config, and no path in a config file, because a package writes
+into a ``strong``-tier prompt. External plugin loading is out of scope for this
+architecture.
 
 Three sets must agree. :data:`~katra.claims.FrameworkName` names what
 this repository can spell. :data:`PACKAGES` names what this repository carries.
@@ -47,6 +48,7 @@ from katra.candidates import Rule, generate_candidates
 from katra.capabilities import CAPABILITIES, CapabilityKey, lineage
 from katra.characters import free_text_character_fault
 from katra.claims import (
+    FRAMEWORK_NAMES,
     Claim,
     FrameworkAnalysis,
     FrameworkName,
@@ -79,11 +81,14 @@ from katra.readings import KnownElementType
 from katra.sequences import batched
 
 __all__ = [
+    "DATA_ONLY",
+    "DATA_ONLY_FILES",
     "OUTPUT_DOC",
     "PACKAGES",
     "PRECONDITION_RESULTS",
     "READ_CLASSES",
     "SCHEMAS",
+    "TEXT_PACKAGES",
     "ElementCategories",
     "FrameworkPackage",
     "FrameworkPackageError",
@@ -180,6 +185,10 @@ DATA_FILES = frozenset(
         "questions.json",
     }
 )
+
+#: The files of a framework that is only data. Such a folder holds these two files
+#: and no other, so it holds no text of its own for a model.
+DATA_ONLY_FILES = frozenset({"framework.toml", "rules.rego"})
 
 #: The most bytes of one Markdown file of a package, and of all of them.
 MAX_DOC_BYTES = 65_536
@@ -696,7 +705,7 @@ class FrameworkSchemas:
     emission validates as — and none of them is a declaration about the
     framework's method.
 
-    Registering a package fills both tables in one edit.
+    The name of a package fills both tables.
 
     ``proposals`` / ``rulings``
         The wrappers a lane agent and a critic emit, narrowing
@@ -774,21 +783,42 @@ def _framework(name: FrameworkName) -> tuple[FrameworkPackage, FrameworkSchemas]
 
 
 _REGISTERED: Mapping[FrameworkName, tuple[FrameworkPackage, FrameworkSchemas]] = {
-    "asvs": _framework("asvs"),
-    "stride": _framework("stride"),
+    name: _framework(name) for name in FRAMEWORK_NAMES
 }
 
-#: What this repo carries, keyed by the name it is spelled with. A table, and a
-#: table alone: registering a package is an entry in ``_REGISTERED``.
+#: What this repo carries, keyed by the name it is spelled with. Each name of
+#: :data:`~katra.claims.FrameworkName` has a folder that makes its package.
 PACKAGES: Mapping[FrameworkName, FrameworkPackage] = MappingProxyType(
     {name: package for name, (package, _) in _REGISTERED.items()}
 )
 
-#: The model-facing shapes, keyed the same way and filled in the same edit. See
+#: The model-facing shapes, keyed the same way. See
 #: :class:`FrameworkSchemas` for why these sit beside the package rather than on
 #: it.
 SCHEMAS: Mapping[FrameworkName, FrameworkSchemas] = MappingProxyType(
     {name: schemas for name, (_, schemas) in _REGISTERED.items()}
+)
+
+
+def _is_data_only(name: FrameworkName) -> bool:
+    root = DEFAULT_FRAMEWORKS_DIR / name
+    files = {
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*")
+        if path.is_symlink() or not path.is_dir()
+    }
+    return files == DATA_ONLY_FILES
+
+
+#: The packages whose folder of the install holds :data:`DATA_ONLY_FILES` alone. A
+#: table can give these a default row, and no other package.
+# partial: the folder of each other name holds texts of its own
+DATA_ONLY: frozenset[FrameworkName] = frozenset(filter(_is_data_only, PACKAGES))
+
+#: Each other package. Its folder holds its own texts, so each table that reads a
+#: text or measures a record needs a row that a person wrote for it.
+TEXT_PACKAGES: Mapping[FrameworkName, FrameworkPackage] = MappingProxyType(
+    {name: package for name, package in PACKAGES.items() if name not in DATA_ONLY}
 )
 
 
@@ -1430,16 +1460,13 @@ def _readable(loader: MarkdownLoader, root: Path, path: Path) -> bool:
     return loader.readable(path.relative_to(root).as_posix().removesuffix(".md"))
 
 
-def _disk_issues(
+def _declared_texts(
     package: FrameworkPackage, root: Path, loader: MarkdownLoader
-) -> list[str]:
-    """Family B: every declared thing exists under this package's text root, and
-    each text holds only what a package text may hold."""
+) -> tuple[list[str], set[Path]]:
+    """Each text file that ``package`` must have under ``root``, and what is wrong
+    with those files."""
     issues: list[str] = []
     expected: set[Path] = set()
-    for name in loader.names():
-        issues += _text_issues(f"{name}.md", loader.load(name))
-
     for lane in package.lanes:
         for doc in (LANE_SKILL_DOC, LANE_EXEMPLARS_DOC):
             path = root / "lanes" / lane / f"{doc}.md"
@@ -1490,6 +1517,24 @@ def _disk_issues(
         expected.add(path)
         if not _readable(loader, root, path):
             issues.append(f"the knowledge tables name {entry}, which is not on disk")
+    return issues, expected
+
+
+def _disk_issues(
+    package: FrameworkPackage, root: Path, loader: MarkdownLoader
+) -> list[str]:
+    """Family B: every declared thing exists under this package's text root, and
+    each text holds only what a package text may hold. A package of
+    :data:`DATA_ONLY` has no text."""
+    issues = [
+        issue
+        for name in loader.names()
+        for issue in _text_issues(f"{name}.md", loader.load(name))
+    ]
+    expected: set[Path] = set()
+    if package.name not in DATA_ONLY:
+        declared, expected = _declared_texts(package, root, loader)
+        issues += declared
 
     # Both directions: an unread file under a package root is either a document
     # nobody selected or a file someone meant to declare, and neither should ship
@@ -1498,7 +1543,7 @@ def _disk_issues(
     installed = DEFAULT_FRAMEWORKS_DIR / package.name
     expected |= {
         root / name
-        for name in DATA_FILES
+        for name in (DATA_ONLY_FILES if package.name in DATA_ONLY else DATA_FILES)
         if (root / name).is_file()
         and not (root / name).is_symlink()
         and (installed / name).is_file()

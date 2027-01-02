@@ -42,7 +42,7 @@ from katra.evidence import (
     render_catalog,
 )
 from katra.fact_answers import FactAnswer, fact_line
-from katra.frameworks import PACKAGES
+from katra.frameworks import PACKAGES, TEXT_PACKAGES
 from katra.graph_api import (
     ANY_SCOPE,
     RELATIONSHIPS,
@@ -1728,7 +1728,7 @@ class _OnlyCapabilityFacts:
 
 
 def test_each_package_options_entry_names_a_package():
-    assert PACKAGE_OPTIONS.keys() == PACKAGES.keys()
+    assert PACKAGE_OPTIONS.keys() == TEXT_PACKAGES.keys()
 
 
 @pytest.mark.parametrize("name", sorted(corpus_inputs()))

@@ -27,7 +27,7 @@ from katra.claim_identity import finding_key
 from katra.coverage import build_coverage, unknown_controls
 from katra.evidence import evidence_catalog
 from katra.fan_in import join_drafts
-from katra.frameworks import PACKAGES
+from katra.frameworks import PACKAGES, TEXT_PACKAGES
 from katra.graph import unfence
 from katra.graph_api import RecordGraph
 from katra.grounding import normalize
@@ -251,7 +251,7 @@ def test_the_model_round_trips_through_json(seed):
     assert SystemModel.model_validate_json(model.model_dump_json()) == model
 
 
-@pytest.mark.parametrize("framework", sorted(PACKAGES))
+@pytest.mark.parametrize("framework", sorted(TEXT_PACKAGES))
 def test_a_report_round_trips_through_json(framework):
     report = sound_report(framework)
     again = Report.model_validate_json(report.model_dump_json())

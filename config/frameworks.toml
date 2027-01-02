@@ -24,9 +24,10 @@
 # composes.
 #
 # ADDING A FRAMEWORK is a code change, not a config one: a package writes into a
-# `strong`-tier prompt, so there is no path here and no import by name. Register
-# the package in the table, spell its name in the literal, add its three
-# `model_tiers.toml` node keys, then add the name below.
+# `strong`-tier prompt, so there is no path here and no import by name. Add its
+# folder to `frameworks/` and its name to `FrameworkName` in `src/katra/claims.py`,
+# then add the name below. A framework with Markdown texts of its own also needs a
+# row in each table that `docs/agents/framework-parity.md` describes.
 
 version = 1
 

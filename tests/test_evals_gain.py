@@ -18,7 +18,7 @@ import pytest
 from evals.harness import audit, gain
 from evals.harness.paths import REPO_ROOT
 from evals.harness.run import COMMANDS
-from katra.frameworks import PACKAGES
+from katra.frameworks import TEXT_PACKAGES
 
 SEALED = (
     REPO_ROOT / "evals/baselines/6bff717-gpt-5.6-terra-24dda4db/mstarks01-e32ad9c5.json"
@@ -165,7 +165,7 @@ class TestAnUnreadGateIsNotAPass:
 
 
 def test_every_package_has_its_readers():
-    assert set(gain.READERS) == set(PACKAGES)
+    assert set(gain.READERS) == set(TEXT_PACKAGES)
 
 
 def test_the_asvs_volume_reads_what_the_run_applied_unlisted():

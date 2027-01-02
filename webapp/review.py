@@ -105,7 +105,7 @@ from evals.harness.reference import (
 )
 from katra.claim_identity import report_rows
 from katra.claims import FrameworkName
-from katra.frameworks import PACKAGES, lane_of
+from katra.frameworks import DATA_ONLY, PACKAGES, lane_of
 from webapp.page import (
     LOOPBACK_HOSTS,
     Grants,
@@ -129,6 +129,14 @@ PORT = 8010
 #: so the two cannot drift apart.
 VERDICTS: tuple[VoteChoice, ...] = get_args(VoteChoice)
 
+#: The words for a finding that rules on a requirement.
+_REQUIREMENT_QUESTION = {
+    "heading": "Does this apply?",
+    "ask": "Does this requirement apply to this system?",
+    "yes": "Yes — it applies",
+    "no": "No, or not as written",
+}
+
 #: What each package's records rule on, in the words the reviewer reads. A
 #: table rather than one heading, because the two packages do not ask the same
 #: thing: STRIDE rules on whether an attacker action is credible, and ASVS on
@@ -146,12 +154,9 @@ QUESTIONS: dict[FrameworkName, dict[str, str]] = {
         "yes": "Yes — this is real",
         "no": "No, or not as written",
     },
-    "asvs": {
-        "heading": "Does this apply?",
-        "ask": "Does this requirement apply to this system?",
-        "yes": "Yes — it applies",
-        "no": "No, or not as written",
-    },
+    "asvs": _REQUIREMENT_QUESTION,
+    # The `framework.toml` of these lists requirements, so a finding rules on one.
+    **dict.fromkeys(DATA_ONLY, _REQUIREMENT_QUESTION),
 }
 
 #: Checked against the registry rather than left to a missing key, because a

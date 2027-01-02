@@ -16,7 +16,7 @@ from evals import verify_corpus
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_corpus
 from evals.harness.triggers import by_framework, case_trigger_recall, corpus_recall
-from katra.frameworks import PACKAGES
+from katra.frameworks import TEXT_PACKAGES
 
 #: Floors per framework, and **floors are not targets**.
 #:
@@ -128,7 +128,7 @@ def test_every_framework_the_corpus_declares_is_measured(totals):
         for case in load_corpus(CORPUS_DIR)
         for name in (entry.name for entry in case.meta.frameworks)
     }
-    assert set(totals) == declared == set(PACKAGES)
+    assert set(totals) == declared == set(TEXT_PACKAGES)
 
 
 def test_every_case_gets_some_structural_lead(results):
@@ -165,7 +165,7 @@ def test_every_lane_is_triggered_somewhere_in_the_corpus(results):
     }
     silent = sorted(
         f"{framework}/{lane}"
-        for framework, package in PACKAGES.items()
+        for framework, package in TEXT_PACKAGES.items()
         for lane in package.lanes
         if (framework, lane) not in triggered
         and lane not in UNTRIGGERED_LANES
@@ -184,7 +184,7 @@ def test_the_lists_do_not_rot(results):
     }
     revived = sorted(
         lane
-        for framework, package in PACKAGES.items()
+        for framework, package in TEXT_PACKAGES.items()
         for lane in package.lanes
         if lane in UNTRIGGERED_LANES and (framework, lane) in triggered
     )

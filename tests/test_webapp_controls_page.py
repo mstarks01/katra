@@ -46,7 +46,7 @@ from katra.controls import (
     scope_phrase,
 )
 from katra.fact_answers import FACT_VALUE_MAX_CHARS
-from katra.frameworks import lane_of
+from katra.frameworks import TEXT_PACKAGES, lane_of
 from katra.job_controls import (
     FACT_MEANINGS,
     MATCH_MEANINGS,
@@ -847,7 +847,7 @@ class TestTheReportSection:
         assert loops == [None]
 
 
-@pytest.mark.parametrize("framework", sorted(PACKAGES))
+@pytest.mark.parametrize("framework", sorted(TEXT_PACKAGES))
 def test_the_csv_export_reads_each_lane_through_lane_of(framework):
     report = sound_report(framework)
     (block,) = [one for one in report.analyses if one.framework == framework]
@@ -884,7 +884,7 @@ def test_the_judgement_cells_name_each_judgement_field_of_each_record():
     )
 
 
-@pytest.mark.parametrize("framework", sorted(PACKAGES))
+@pytest.mark.parametrize("framework", sorted(TEXT_PACKAGES))
 def test_the_report_page_reads_the_judgement_cells_the_csv_writes(framework):
     """``severityLevel`` and ``mitigationSummaries`` in report_analyses.js read the
     fields that :data:`JUDGEMENT_CELLS` reads, so each claim of each package is

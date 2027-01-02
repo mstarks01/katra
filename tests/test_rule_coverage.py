@@ -30,7 +30,7 @@ from evals.harness.bundle import stored_model
 from evals.harness.paths import CORPUS_DIR
 from katra.assertions import AssertionCatalog
 from katra.candidates import generate_candidates
-from katra.frameworks import PACKAGES
+from katra.frameworks import TEXT_PACKAGES
 from katra.graph_api import RecordGraph
 from katra.knowledge import MAX_DOCUMENTS, select_per_lane
 from katra.system_model import SystemModel
@@ -118,7 +118,7 @@ def dead_rules(models: list[SystemModel]) -> set[str]:
     empty = AssertionCatalog()
     return {
         rule.rule_id
-        for package in PACKAGES.values()
+        for package in TEXT_PACKAGES.values()
         for rule in package.rules
         if not any(
             rule.fire(RecordGraph.of_projected(model, empty)) for model in models
@@ -147,7 +147,9 @@ def test_the_exemption_list_does_not_rot(models):
 
 def test_every_exempted_rule_is_a_rule_some_package_declares(models):
     del models
-    known = {rule.rule_id for package in PACKAGES.values() for rule in package.rules}
+    known = {
+        rule.rule_id for package in TEXT_PACKAGES.values() for rule in package.rules
+    }
     assert set(UNEXERCISED) <= known, (
         f"UNEXERCISED names rules no package declares: "
         f"{sorted(set(UNEXERCISED) - known)}"
@@ -189,7 +191,7 @@ def selected_documents(models: list[SystemModel]) -> set[str]:
     after it stopped being so.
     """
     reached: set[str] = set()
-    for name, package in PACKAGES.items():
+    for name, package in TEXT_PACKAGES.items():
         for model in models:
             fired = generate_candidates(
                 RecordGraph.of_projected(model, None), package.lanes, package.rules
@@ -210,7 +212,7 @@ def selected_documents(models: list[SystemModel]) -> set[str]:
 def registered_documents() -> set[str]:
     return {
         f"{name}:{document}"
-        for name, package in PACKAGES.items()
+        for name, package in TEXT_PACKAGES.items()
         for table in (package.knowledge.cases, package.knowledge.notes)
         for document in table
     }
@@ -263,7 +265,7 @@ class TestEveryCrossingKeyedRuleNamesItsInference:
         """Every candidate any package raises over every blessed model."""
         for path in sorted(CORPUS_DIR.glob("*/model.json")):
             model = stored_model(path)
-            for name, package in PACKAGES.items():
+            for name, package in TEXT_PACKAGES.items():
                 for rule in package.rules:
                     for found in rule.fire(
                         RecordGraph.of_projected(model, AssertionCatalog())
@@ -310,4 +312,4 @@ class TestEveryCrossingKeyedRuleNamesItsInference:
             if "source_zone_assumed" in facts
         }
 
-        assert packages == set(PACKAGES)
+        assert packages == set(TEXT_PACKAGES)

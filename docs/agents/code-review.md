@@ -68,7 +68,7 @@ a data folder `frameworks/<name>/`, so a change of a data file asks for a read o
 the texts of that framework, and a new folder needs no such row. The row for the
 module of a **Finding Kind** names the texts of each framework of the kind.
 `tests/test_five_class_read.py` holds each row to the tree, holds the package
-rows to `PACKAGES`, and holds every prompt to some row.
+rows to `TEXT_PACKAGES`, and holds every prompt to some row.
 `tests/test_one_reader_lints.py` refuses a pairing written in Python.
 
 A pull request that changes a file with a row in

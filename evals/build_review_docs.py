@@ -40,7 +40,7 @@ from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import case_path, read_case_source, read_digest
 from katra.claims import FrameworkName
 from katra.file_writes import replace_file
-from katra.frameworks import PACKAGES
+from katra.frameworks import PACKAGES, TEXT_PACKAGES
 from katra.system_model import control_text, read_control
 
 #: Case 01's sitting document is hand-written and is the template of this
@@ -392,7 +392,7 @@ def asvs_part(records: list[dict]) -> dict:
 #: One renderer per framework, keyed rather than branched: a package missing
 #: from this table raises `KeyError` at its first case, and the check below
 #: keeps the table complete against the registry — a table nobody compares to
-#: `PACKAGES` fails as quietly as the branch it replaces. Each renderer asks
+#: `TEXT_PACKAGES` fails as quietly as the branch it replaces. Each renderer asks
 #: the question that package's records rule on: STRIDE's is a threat, ASVS's
 #: is applicability. Each answers in blocks rather than in text, so the
 #: reading document and `webapp/sitting.py` lay out one description of the
@@ -402,7 +402,7 @@ RENDERERS: dict[FrameworkName, Callable[[list[dict]], dict]] = {
     "asvs": asvs_part,
 }
 
-_missing = set(PACKAGES) - set(RENDERERS)
+_missing = set(TEXT_PACKAGES) - set(RENDERERS)
 if _missing:
     raise SystemExit(
         f"no reading-document renderer for {sorted(_missing)}; add a row to"

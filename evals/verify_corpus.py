@@ -79,7 +79,7 @@ from katra.claims import (
 )
 from katra.file_reads import read_json, read_json_object
 from katra.file_writes import replace_file
-from katra.frameworks import PACKAGES, run_precondition
+from katra.frameworks import PACKAGES, TEXT_PACKAGES, run_precondition
 from katra.frameworks.requirement import LEVELS
 from katra.graph_api import RecordGraph, SystemGraph, graph_elements
 from katra.grounding import verify_quote
@@ -1057,7 +1057,7 @@ def framework_issues(case_dir: Path, meta: dict, graph: SystemGraph) -> Iterator
     """
     declared = set(declared_names(meta))
     pending = PENDING_REFERENCE_SETS.get(case_dir.name, frozenset())
-    for name, package in PACKAGES.items():
+    for name, package in TEXT_PACKAGES.items():
         result = run_precondition(package, graph)
         if result != "satisfied":
             if name in declared:
@@ -1145,7 +1145,7 @@ def lane_coverage_issues(must_find_lanes: Mapping[str, set[object]]) -> Iterator
     one says why. They are reported rather than passed over, so a reader of a
     clean run still learns which lanes no number covers.
     """
-    for name, package in PACKAGES.items():
+    for name, package in TEXT_PACKAGES.items():
         seen = must_find_lanes.get(name, set())
         declared_holes = UNMEASURED_LANES.get(name, {})
         for lane in package.lanes:

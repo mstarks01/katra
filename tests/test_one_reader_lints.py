@@ -983,6 +983,10 @@ CONFIG_DEFAULT_READERS: dict[Site, str] = {
     ("src/katra/frameworks/__init__.py", "_disk_issues"): (
         "the gate compares the data files of the folder in use with the install"
     ),
+    ("src/katra/frameworks/__init__.py", "_is_data_only"): (
+        "the folder of the install says which packages are only data, so a"
+        " redirected root changes nothing"
+    ),
     ("src/katra/frameworks/roster.py", MODULE_OWNER): (
         "the command writes the lane texts of this repository"
     ),

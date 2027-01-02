@@ -36,7 +36,7 @@ from katra.claims import (
 from katra.critic_round import CriticRound
 from katra.evidence import prepared_model
 from katra.fan_in import FanIn, fan_in
-from katra.frameworks import PACKAGES, FrameworkName, schemas_for
+from katra.frameworks import PACKAGES, TEXT_PACKAGES, FrameworkName, schemas_for
 from katra.graph import unfence
 from katra.graph_api import RecordGraph, SystemGraph
 from katra.graph_state import FrameworkNodes
@@ -148,7 +148,7 @@ def critic_reads(found: FanIn, framework: FrameworkName) -> str:
     return json.dumps(view)
 
 
-@pytest.mark.parametrize("framework", PACKAGES)
+@pytest.mark.parametrize("framework", TEXT_PACKAGES)
 def test_each_candidate_of_a_lane_has_its_own_id(framework):
     package = PACKAGES[framework]
     found = as_lanes_read(generate_candidates(GRAPH, package.lanes, package.rules))
@@ -162,7 +162,7 @@ def test_a_rule_and_its_elements_name_one_candidate_of_a_lane(entry):
     Candidates of one rule on the same elements."""
     model, catalog = parity_record(entry)
     typed = RecordGraph.of_projected(prepared_model(model, catalog), catalog)
-    for package in PACKAGES.values():
+    for package in TEXT_PACKAGES.values():
         found = generate_candidates(typed, package.lanes, package.rules)
         assert len(leads(found)) == sum(len(each.candidates) for each in found.values())
 
@@ -215,7 +215,7 @@ def test_only_a_conditional_lead_says_that_its_facts_are_not_settled(name):
         assert found == rules[lane].model_dump(mode="json")
 
 
-@pytest.mark.parametrize("framework", PACKAGES)
+@pytest.mark.parametrize("framework", TEXT_PACKAGES)
 def test_a_proposal_names_none_one_or_several_candidates(framework):
     script = SCRIPTED_FRAMEWORKS[framework]
     read = lane_candidates(GRAPH, framework, script.lane)
@@ -241,7 +241,7 @@ def test_the_prompt_names_the_list():
     assert "- **`candidate_refs`** — " in prompt
 
 
-@pytest.mark.parametrize("framework", PACKAGES)
+@pytest.mark.parametrize("framework", TEXT_PACKAGES)
 def test_the_schema_of_a_lane_shows_the_list_as_it_shows_the_evidence_list(framework):
     """A provider accepts the list where it accepts its sibling. The field that
     code writes is not in the schema."""
@@ -358,7 +358,7 @@ def test_a_claim_that_two_drafts_share_has_the_candidates_of_the_kept_draft():
     assert dropped(found) == []
 
 
-@pytest.mark.parametrize("framework", PACKAGES)
+@pytest.mark.parametrize("framework", TEXT_PACKAGES)
 def test_the_link_changes_no_draft_and_no_input_of_the_critic(framework):
     """The critic reads the same bytes, and each Claim ID and each count of the
     coverage stays."""

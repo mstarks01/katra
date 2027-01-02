@@ -29,7 +29,7 @@ from katra.early_questions import (
 )
 from katra.fact_answers import FactAnswer, key_ref
 from katra.fact_writes import check_fact_answers
-from katra.frameworks import PACKAGES
+from katra.frameworks import PACKAGES, TEXT_PACKAGES
 from katra.graph_api import RecordGraph
 from katra.open_facts import element_names, group_of, subject_labels
 from katra.question_kinds import QUESTION_KINDS
@@ -69,7 +69,7 @@ def prior_of(rates) -> dict[str, PriorRow]:
         name: PriorRow(record=None, runs=("test",), cases=1, rates=rates)
         if name == "stride"
         else empty
-        for name in PACKAGES
+        for name in TEXT_PACKAGES
     }
 
 
@@ -89,7 +89,7 @@ def keys(rates, model=None):
 
 class TestThePriorTable:
     def test_it_has_a_row_for_every_package(self):
-        assert set(QUESTION_PRIOR) == set(PACKAGES)
+        assert set(QUESTION_PRIOR) == set(TEXT_PACKAGES)
 
     def test_every_rate_names_an_element_type_and_an_attribute_or_a_kind(self):
         types = {

@@ -18,7 +18,7 @@ import pytest
 
 from evals.harness.paths import REPO_ROOT
 from katra.domains import DETECTORS
-from katra.frameworks import LANE_SECTION_HEADINGS, PACKAGES
+from katra.frameworks import LANE_SECTION_HEADINGS, PACKAGES, TEXT_PACKAGES
 from katra.markdown_loader import MarkdownLoader
 from katra.skills import (
     estimate_tokens,
@@ -46,9 +46,11 @@ PACKAGE_ASSETS = sorted(covered_assets(FRAMEWORKS_DIR))
 #: package's subject, but every rule below is a rule about what a *skill* may be —
 #: its section shape, its non-emptiness, what it may tell a model about its own
 #: input — and those hold for every package that ships one.
-PACKAGE_LOADERS = {name: MarkdownLoader(FRAMEWORKS_DIR / name) for name in PACKAGES}
+PACKAGE_LOADERS = {
+    name: MarkdownLoader(FRAMEWORKS_DIR / name) for name in TEXT_PACKAGES
+}
 LANE_SKILLS = [
-    (name, lane) for name, package in PACKAGES.items() for lane in package.lanes
+    (name, lane) for name, package in TEXT_PACKAGES.items() for lane in package.lanes
 ]
 
 # A domain pack's three fixed H2 sections, in order. Fewer than a lane skill's
@@ -162,13 +164,13 @@ def test_the_shared_domains_root_carries_nothing_but_packs():
     assert all(path.parent == DOMAINS_DIR and path.suffix == ".md" for path in entries)
 
 
-@pytest.mark.parametrize("name", sorted(PACKAGES))
+@pytest.mark.parametrize("name", sorted(TEXT_PACKAGES))
 def test_boundary_digest_assembles_within_cap(name):
     """The digest is assembled, so no file's own cap bounds it.
 
     One ``## Scope`` section growing is invisible to the lane-skill alarm — the
     skill has room — and lands here, on the text every one of that package's
-    critics reads. Parametrized over ``PACKAGES`` because a digest is one per
+    critics reads. Parametrized over ``TEXT_PACKAGES`` because a digest is one per
     package and its size follows how many lanes that package declares, so each
     package has an alarm of its own.
     """
