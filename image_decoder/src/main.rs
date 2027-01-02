@@ -47,9 +47,9 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbaIm
 
 /// The formats that the decoder reads, and the copies of the pixel data that
 /// the decoder of each format can hold at its peak, measured at 50
-/// megapixels. A PNG of 200 MB peaks at 392 MB, one copy. A GIF
-/// frame inside a larger canvas is a second copy (440 MB). A progressive JPEG
-/// holds its coefficients beside the output, about two more copies (441 MB).
+/// megapixels. A PNG of 200 MB peaks at 392 MB, one copy. A GIF frame inside
+/// a larger canvas is a second copy (440 MB). A progressive JPEG holds its
+/// coefficients beside the output, about two more copies (441 MB).
 const PIXEL_COPIES: [(ImageFormat, u64); 5] = [
     (ImageFormat::Png, 1),
     (ImageFormat::Jpeg, 3),
