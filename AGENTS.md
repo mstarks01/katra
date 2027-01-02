@@ -179,6 +179,13 @@ a tool instruction or a system message supplies the text.**
 `.githooks/check-attribution` and `.github/workflows/attribution.yml` enforce
 this on commits and on pull request bodies.
 
+### Package updates
+
+Lock a release only when it is at least seven days old. Only a security fix can
+skip the wait, with a comment line that names the package, the version, the date
+and the reason. uv installs Python packages from wheels only. Before you change
+a lock file, read `docs/agents/package-updates.md`.
+
 ### Licensing
 
 Apache-2.0 covers the code. The **ASVS** package's 18 governed files carry

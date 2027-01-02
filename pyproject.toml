@@ -158,6 +158,14 @@ browser = [
 # Both groups on by default, so `uv sync` (route step 1) leaves route step 3 a
 # bare `uv run python webapp/main.py` with no install incantation in between.
 default-groups = ["dev", "web"]
+# The seven-day wait: uv locks no file that PyPI got in the last seven days.
+# docs/agents/package-updates.md gives the rule and the form of an exception.
+exclude-newer = "7 days"
+# uv installs each package from a wheel, so no package runs code at the
+# install. katra is the one exception, because its editable install is a build.
+# `no-binary-package` is the name of uv for such an exception to `no-build`.
+no-build = true
+no-binary-package = ["katra"]
 # google-adk caps opentelemetry-api and opentelemetry-sdk at 1.42.1, and
 # 1.42.1 carries CVE-2026-114603. The override lifts the cap to 1.45.2, which
 # fixes CVE-2026-114603 and CVE-2026-126360. Drop it when google-adk allows

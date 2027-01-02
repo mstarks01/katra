@@ -1,0 +1,38 @@
+# Refuses a package release that a pull request locks in its first seven days.
+# docs/agents/package-updates.md gives the rule, and .github/scripts/package_age.py
+# is the check.
+#
+# The tool that writes a lock file has a setting for the wait. But uv, npm and
+# Cargo each install a young release that a lock file already holds, and the npm
+# of the image build has no such setting. So this check reads the lock files.
+#
+# It runs on each pull request, and asks no registry where no lock file holds a
+# new release.
+# It asks PyPI, the npm registry and the index of crates.io for the dates. It
+# fails where one of them does not answer. A new run of the same commit passes
+# when each release is old enough.
+name: Package age
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  age:
+    name: Age of the new locked packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # The checkout is the merge commit of the pull request, and its first
+      # parent is the base branch.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check the age of each new release
+        run: python3 .github/scripts/package_age.py "HEAD^1"
