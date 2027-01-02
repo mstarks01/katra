@@ -571,6 +571,20 @@ See [ADR 0189](adr/0189-a-view-framework-is-a-folder-whose-rules-compute-a-view.
 Where a rule gives more than one entry for a subject, katra keeps the strongest state
 with its facts, and drops the weaker entries with their facts.
 
+`framework.toml` holds 500 requirements or fewer, in 256 KiB. Its `level` is `"view"`,
+and a file with no `level` has that one.
+
+The format also has the level `"model-findings"`. No model reads the folder of a
+standard, so katra loads no standard of this level. There, one requirement or more has a
+table `[requirements.judge]`, and the limit of each title is 200 characters.
+
+| Field of `judge` | What it says | Limit |
+| --- | --- | --- |
+| `asks` | What the requirement asks for. Necessary | 400 characters |
+| `gap` | What a description says where the system does not meet it. Necessary | 300 |
+| `not_gap` | What looks like a gap and is none | 300 |
+| `excluded` | When the requirement does not apply | 200 |
+
 ### A lane on its own model
 
 A lane runs on the model of `analyze/<framework>` unless it has an override of

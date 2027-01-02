@@ -30,8 +30,13 @@ the name. A new standard needs no other edit.
 
 | File | What it holds |
 | --- | --- |
-| `framework.toml` | The name, the version, the categories, the levels and the requirements. A requirement names the kinds of its subject, or says in `not_checked` why no rule checks it. `reads` names each fact of the catalog that its rule reads, and `limit` says what the rule cannot see |
+| `framework.toml` | The name, the version, the categories, the levels and the requirements. A requirement names the kinds of its subject, or says in `not_checked` why no rule checks it. `reads` names each fact of the catalog that its rule reads, and `limit` says what the rule cannot see. `level` says what katra makes of the list, and a file with none has the level `view` |
 | `rules.rego` | For each requirement with a subject: the subjects that it applies to, and what the rule finds of each one |
+
+**The level of a folder gives it nothing.** `framework.toml` can also state the level
+`model-findings`, with a `judge` table for each requirement that a model judges. A name
+in `VIEW_NAMES` loads only with the level `view`, so a folder cannot give itself a model
+call. katra runs no folder of the other level.
 
 `VIEW_NAMES` is apart from `FrameworkName`. That type is part of the schema of a job, of
 a stored report and of the configuration of a model, and a View Framework is in none of
@@ -73,7 +78,8 @@ each View Framework with the same switch and the same restriction.
 | Part | What katra accepts |
 | --- | --- |
 | Files | The two files, with no link and no pipe. 256 KiB for each one |
-| Schema | A closed schema for `framework.toml` and for the answer. 300 requirements, 50 categories and 10 levels |
+| Schema | A closed schema for `framework.toml` and for the answer. 500 requirements, 50 categories and 10 levels |
+| The level of the folder | `view`. katra refuses the folder of a View Framework with the level `model-findings` |
 | Names and texts | The ID, the category and the level have a closed pattern. Each text is one line that the free-text rule admits, and the page draws it as text |
 | The name on the page | 40 characters, and not the name of another framework. A difference of case, of space or of font is no difference. Letters of another alphabet pass |
 | Rules | The allow list of the rule engine (ADR 0187) |

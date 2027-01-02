@@ -5,8 +5,9 @@ No job selects a View Framework. It has no lane, no claim and no budget, and no
 text of its folder goes to a model. :data:`VIEW_NAMES` is the closed set of them.
 
 ``frameworks/<name>/`` holds two files. ``framework.toml`` names the requirements
-(:class:`ViewFile`). ``rules.rego`` gives for each requirement the subjects that it
-applies to, and what it finds of each one (:class:`ViewAnswer`). A rule gives IDs of
+(:mod:`katra.frameworks.requirement_list`). ``rules.rego`` gives for each requirement
+the subjects that it applies to, and what it finds of each one (:class:`ViewAnswer`).
+A rule gives IDs of
 the graph and no text: each fact that it names is a row of the document, or an
 attribute or a predicate of a subject. This module writes the words.
 
@@ -19,13 +20,12 @@ from __future__ import annotations
 
 import logging
 import tomllib
-from collections import Counter
 from collections.abc import Collection
 from functools import cache
 from itertools import chain
-from typing import Annotated, Literal, NamedTuple, Self, cast, get_args
+from typing import Annotated, Literal, NamedTuple, cast, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from katra.assertions import EXTRACTED, PredicateName, graph_subject_type
 from katra.candidates import clip_fact
@@ -36,11 +36,14 @@ from katra.frameworks import (
     DATA_ONLY_FILES,
     FrameworkPackageError,
     framework_display_name,
-    unprojected_predicates,
 )
-from katra.frameworks.folder import Closed, Version, read_part
+from katra.frameworks.folder import Closed, read_part
+from katra.frameworks.requirement_list import (
+    MAX_REQUIREMENTS,
+    ListedRequirement,
+    RequirementFile,
+)
 from katra.graph_api import (
-    NodeType,
     SystemGraph,
     empty_graph,
     graph_nodes,
@@ -59,8 +62,6 @@ from katra.open_facts import (
 )
 from katra.rego_rules import (
     RuleFault,
-    Slug,
-    TextLine,
     check_files,
     read_data_file,
     run_rules,
@@ -90,7 +91,6 @@ logger = logging.getLogger(__name__)
 VIEW_NAMES: tuple[str, ...] = ("example_standard",)
 
 MAX_RULE_BYTES = 262_144
-MAX_REQUIREMENTS = 300
 #: The most subjects of one requirement, and the most facts that one view shows.
 MAX_SUBJECTS = 1_000
 MAX_SHOWN = 20_000
@@ -107,55 +107,6 @@ SubjectState = Literal["problem", "review", "not-read", "open", "clear"]
 RequirementState = Literal[SubjectState, "no-subject", "not-checked"]
 _ORDER: tuple[SubjectState, ...] = get_args(SubjectState)
 _FOUND: tuple[FoundState, ...] = get_args(FoundState)
-
-
-class ViewRequirement(Closed):
-    """One requirement. It names what it is about, or why katra does not check it.
-    ``reads`` names each predicate that its rule reads, and ``limit`` says what the
-    rule cannot see."""
-
-    id: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9.-]{0,39}$")]
-    title: TextLine
-    category: Slug
-    level: Slug
-    subject: frozenset[NodeType] = frozenset()
-    reads: frozenset[PredicateName] = frozenset()
-    limit: TextLine | None = None
-    not_checked: TextLine | None = None
-
-    @model_validator(mode="after")
-    def _agrees(self) -> Self:
-        if bool(self.subject) == bool(self.not_checked):
-            raise ValueError(f"{self.id} needs a `subject` or a `not_checked` reason")
-        if unread := self.reads - (EXTRACTED.keys() & unprojected_predicates()):
-            raise ValueError(f"{self.id}: no reader gives the facts {sorted(unread)}")
-        return self
-
-
-class ViewFile(Closed):
-    """``framework.toml`` of a View Framework."""
-
-    display_name: Annotated[TextLine, Field(max_length=40)]
-    version: Version
-    categories: Annotated[dict[Slug, TextLine], Field(max_length=50)]
-    levels: Annotated[tuple[Slug, ...], Field(max_length=10)]
-    requirements: Annotated[
-        tuple[ViewRequirement, ...], Field(min_length=1, max_length=MAX_REQUIREMENTS)
-    ]
-
-    @model_validator(mode="after")
-    def _agrees(self) -> Self:
-        held = Counter(one.id for one in self.requirements)
-        if twice := sorted(one for one, count in held.items() if count > 1):
-            raise ValueError(f"{twice} are there two times")
-        for one in self.requirements:
-            if one.category not in self.categories or one.level not in self.levels:
-                raise ValueError(f"{one.id} has a category or a level of no list")
-        return self
-
-    def checked(self) -> dict[str, ViewRequirement]:
-        """Each requirement that a rule decides, by its ID."""
-        return {one.id: one for one in self.requirements if one.subject}
 
 
 class _Given(BaseModel):
@@ -202,7 +153,7 @@ class ViewFramework(NamedTuple):
     """The checked folder of one View Framework."""
 
     name: str
-    file: ViewFile
+    file: RequirementFile
     rules: str
 
 
@@ -221,7 +172,7 @@ class CheckedRequirement(Closed):
     subjects. ``not_read`` names each fact that its rule reads and that no reader was
     asked for."""
 
-    asked: ViewRequirement
+    asked: ListedRequirement
     state: RequirementState
     subjects: tuple[CheckedSubject, ...] = ()
     not_read: tuple[str, ...] = ()
@@ -235,7 +186,9 @@ def _loaded(name: str) -> ViewFramework | str:
     root = DEFAULT_FRAMEWORKS_DIR / name
     try:
         check_files(root, DATA_ONLY_FILES)
-        file, _ = read_part(root, "framework.toml", ViewFile, tomllib.loads)
+        file, _ = read_part(root, "framework.toml", RequirementFile, tomllib.loads)
+        if file.level != "view":
+            raise ValueError(f"its level is {file.level!r}, and a view needs 'view'")
         rules = read_data_file(root / "rules.rego", MAX_RULE_BYTES)
         framework = ViewFramework(name, file, rules)
         earlier = VIEW_NAMES[: VIEW_NAMES.index(name)]
@@ -322,7 +275,7 @@ def check_report(
 
 
 def _requirement(
-    asked: ViewRequirement, answer: Checked, words: _Words, unread: frozenset[str]
+    asked: ListedRequirement, answer: Checked, words: _Words, unread: frozenset[str]
 ) -> CheckedRequirement:
     known = {one for kind in asked.subject for one in graph_nodes(words.graph, kind)}
     found: dict[str, list[Found]] = {}

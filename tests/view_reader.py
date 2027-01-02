@@ -96,12 +96,13 @@ def states(
     for one, kind in kinds.items():
         if kind == "store" and sensitive_assets(graph.assets(one)):
             found["DP-2"][one] = control(one, "encryption_at_rest")
-            direct = [
-                flow
+            direct = {
+                graph.attribute(flow.source, "kind").value
                 for flow in graph_flows(graph)
                 if flow.destination == one and kinds[flow.source] == "entity"
-            ]
-            found["NW-1"][one] = "problem" if direct else "clear"
+            }
+            person = "review" if direct else "clear"
+            found["NW-1"][one] = "problem" if "external-system" in direct else person
         values = rows[one, "record-attribution"]
         if kind == "process" or (values and kind in ("entity", "store")):
             state = "open"

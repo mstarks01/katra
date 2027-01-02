@@ -124,8 +124,8 @@ STRIDE_OUTPUT_DOC = FRAMEWORKS_DIR / "stride" / "output.md"
 loader = MarkdownLoader(PROMPTS_DIR)
 #: One loader per registered package, so an exemplar lint reads whichever
 #: package's text it was parametrized for rather than the one that arrived
-#: first. Built from ``TEXT_PACKAGES``, so a framework added to the registry is a
-#: framework these lints start running over with no edit here.
+#: first. Built from ``TEXT_PACKAGES``, so these lints also read a new framework
+#: with texts of its own, with no edit here.
 PACKAGE_LOADERS = {
     name: MarkdownLoader(FRAMEWORKS_DIR / name) for name in TEXT_PACKAGES
 }

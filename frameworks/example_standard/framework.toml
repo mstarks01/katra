@@ -8,6 +8,9 @@
 # A requirement names its `subject` and has a rule of its ID in `rules.rego`, or it
 # says in `not_checked` why katra does not check it. `reads` names each fact of the
 # catalog that the rule reads. `limit` says what the rule cannot see.
+#
+# The file can hold `level = "view"` before its tables. A folder with no `level` has
+# that level. katra runs no folder of the level "model-findings".
 
 display_name = "Acme Example Standard"
 version = "1.0"
@@ -79,7 +82,7 @@ title = "Nobody outside the company connects directly to a store of sensitive da
 category = "network"
 level = "must"
 subject = ["store"]
-limit = "No fact says who is an employee, so this looks at everyone who is outside the system."
+limit = "No fact says who is an employee, so a person must decide about each person who connects."
 
 [[requirements]]
 id = "OP-1"

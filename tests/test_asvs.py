@@ -113,7 +113,7 @@ def term_lists() -> dict[str, TermList]:
 
 
 def test_the_two_registration_tables_agree():
-    """``PACKAGES`` and ``SCHEMAS`` are filled in one edit, and the gate says so."""
+    """One name fills ``PACKAGES`` and ``SCHEMAS``, and the gate says so."""
     assert set(PACKAGES) == set(SCHEMAS)
     assert SCHEMAS["asvs"].key_field not in ASVS.record.model_fields
 

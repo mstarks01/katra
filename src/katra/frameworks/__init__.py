@@ -880,7 +880,7 @@ def schemas_for(name: FrameworkName) -> FrameworkSchemas:
     """The model-facing shapes registered under this name.
 
     A ``KeyError`` here is a defect for the reason :func:`package_for` gives:
-    both tables are filled in one edit, and every name that reaches the graph
+    one name fills both tables, and every name that reaches the graph
     has already passed :func:`validate_packages`.
     """
     return SCHEMAS[name]
@@ -1318,8 +1318,8 @@ def agent_writes_key(framework: FrameworkName) -> bool:
 def _schema_issues(package: FrameworkPackage) -> list[str]:
     """The registration's two halves agree with each other.
 
-    :data:`PACKAGES` and :data:`SCHEMAS` are filled in one edit, and this is what
-    holds that true: a package registered without its shapes, or with shapes
+    One name fills :data:`PACKAGES` and :data:`SCHEMAS`, and this is what holds that
+    true: a package registered without its shapes, or with shapes
     describing a different record, would fail at the first model call with a
     ``KeyError`` naming nothing a maintainer could act on.
 
@@ -1334,8 +1334,8 @@ def _schema_issues(package: FrameworkPackage) -> list[str]:
     if schemas is None:
         return [
             (
-                "no schemas are registered for this package; PACKAGES and"
-                " SCHEMAS are filled in one edit"
+                "no schemas are registered for this package; one name fills"
+                " PACKAGES and SCHEMAS"
             )
         ]
 
