@@ -3,9 +3,9 @@ through the HTTP surface of the web app (ADR 0164).
 
 Each test runs offline on the ``sql`` store over SQLite. The model is the
 scripted model of ``tests/test_image_reading.py``, and a test that needs a
-PNG gives the app a fake decode (``Decodes``), so no test runs the
-decoder binary. The HEIC and size refusals run the real ``decode_image``,
-which refuses them before it looks for the binary.
+PNG gives the app a fake decode (``Decodes``). The HEIC and size refusals run
+the real ``decode_image``, which refuses them before it looks for the decoder
+binary. Only the TIFF refusal runs the binary.
 """
 
 from __future__ import annotations
