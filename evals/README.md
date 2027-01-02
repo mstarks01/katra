@@ -365,9 +365,11 @@ guess, and indistinguishable from an observation once written down.
 
 ## Running
 
-Offline — no credentials, safe on every change:
+Offline — no credentials, safe on every change. Build the rule engine first
+(ADR 0187):
 
 ```sh
+python -m katra.build_rule_engine             # build the program that runs the rules
 python evals/verify_corpus.py                 # check every case and the match fixtures
 python evals/verify_corpus.py --write-sha     # restamp source digests after editing a source
 python -m evals.calibration_labels.build_pairs   # regenerate pairs.json from the labels

@@ -189,9 +189,11 @@ See [Concepts](docs/Concepts.md) for the full plain-language glossary.
 ## Development
 
 The offline suite needs no provider credentials. `-n auto` runs one worker
-per CPU; omit it for a small run of a few test files:
+per CPU; omit it for a small run of a few test files. The suite and the corpus
+check run the rule engine, so build it first (ADR 0187):
 
 ```sh
+uv run python -m katra.build_rule_engine
 uv run pytest -n auto
 uv run ruff check .
 uv run mypy
