@@ -487,7 +487,7 @@ def free_text_character_fault(text: str) -> str | None:
     text. An emoji can be a symbol, a punctuation mark or a letter by its
     category, so its reason says that the service treats it as an emoji.
     """
-    for char in text:
+    for char in dict.fromkeys(text):  # Each distinct character, in text order.
         category = unicodedata.category(char)
         allowed = category[0] in ALLOWED_MAJOR_CATEGORIES or category == SPACE_CATEGORY
         if char in EMOJI:

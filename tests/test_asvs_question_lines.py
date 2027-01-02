@@ -8,24 +8,23 @@ several.
 
 from __future__ import annotations
 
-import json
-from typing import Any, cast
+from typing import Any, cast, get_args
 
 import pytest
+from pydantic import TypeAdapter, ValidationError
 
 from katra.answer_forms import YES_NO
 from katra.claims import SUBJECT_MAX_CHARS, ProposedVerdict, UnknownRef
 from katra.critic import assemble_claims, review_issues
-from katra.frameworks import FrameworkPackageError, schemas_for
-from katra.frameworks.asvs import questions
-from katra.frameworks.asvs.catalog import REQUIREMENTS
-from katra.frameworks.asvs.questions import QUESTION_LINES, line_of
+from katra.frameworks import schemas_for
+from katra.frameworks.asvs.catalog import CATALOG
 from katra.frameworks.asvs.record import RequirementRulingProposal
+from katra.frameworks.folder import QuestionsFile
 from katra.graph_api import RecordGraph
 from katra.question_lines import (
-    LINE_CHOICES,
     LINE_MAX_CHARS,
     SYSTEM_WORDS,
+    LineChoice,
 )
 from katra.questions import question_fallback
 from tests.factories import (
@@ -51,7 +50,7 @@ def _review(requirement: str, *refs: UnknownRef, model=None, elements=()):
     ``elements``."""
     draft = asvs_draft(
         id=asvs_claim_id(requirement),
-        chapter=next(r.lane for r in REQUIREMENTS if r.id == requirement),
+        chapter=next(r.lane for r in CATALOG.requirements if r.id == requirement),
         affected_element_ids=list(elements),
     )
     ruling = RequirementRulingProposal(
@@ -72,12 +71,12 @@ def _asked(problems) -> list[str]:
 
 
 def test_the_scopes_of_the_chosen_requirements():
-    scopes = [QUESTION_LINES[key].scope for key in (ELEMENT, EITHER, SYSTEM)]
+    scopes = [CATALOG.lines[key].scope for key in (ELEMENT, EITHER, SYSTEM)]
     assert scopes == ["element", "either", "system"]
 
 
 def test_a_choice_line_takes_yes_or_no():
-    assert LINE_CHOICES == YES_NO
+    assert get_args(LineChoice) == YES_NO
 
 
 def _entry(**fields):
@@ -91,8 +90,13 @@ def _entry(**fields):
     }
 
 
+def _loaded(entry):
+    """The question line of a ``questions.json`` that holds ``entry``."""
+    return TypeAdapter(QuestionsFile).validate_python({"V1.2.5": entry})["V1.2.5"]
+
+
 def test_a_choice_line_with_a_follow_up_loads():
-    line = line_of("V1.2.5", _entry())
+    line = _loaded(_entry())
     assert line.asked_of("Orders API") == (
         "Does Orders API run shell commands? If yes: How does it quote them?"
     )
@@ -100,20 +104,20 @@ def test_a_choice_line_with_a_follow_up_loads():
 
 @pytest.mark.parametrize("form", ["text", "facets"])
 def test_the_loader_refuses_a_follow_up_on_a_line_that_is_not_a_choice(form):
-    with pytest.raises(FrameworkPackageError, match="only a choice line"):
-        line_of("V1.2.5", _entry(form=form))
+    with pytest.raises(ValidationError, match="only a choice line"):
+        _loaded(_entry(form=form))
 
 
 def test_the_loader_refuses_a_follow_up_that_opens_on_no_choice():
     follow_up = {"question": "How does it quote them?", "opens_on": "maybe"}
-    with pytest.raises(FrameworkPackageError, match="opens on one of"):
-        line_of("V1.2.5", _entry(follow_up=follow_up))
+    with pytest.raises(ValidationError, match="opens_on"):
+        _loaded(_entry(follow_up=follow_up))
 
 
 def test_the_loader_refuses_an_element_in_a_follow_up():
     follow_up = {"question": "How does {element} quote them?", "opens_on": "yes"}
-    with pytest.raises(FrameworkPackageError, match="no {element}"):
-        line_of("V1.2.5", _entry(follow_up=follow_up))
+    with pytest.raises(ValidationError, match="no {element}"):
+        _loaded(_entry(follow_up=follow_up))
 
 
 @pytest.mark.parametrize(
@@ -132,64 +136,31 @@ def test_the_loader_refuses_an_element_in_a_follow_up():
     ],
 )
 def test_the_loader_refuses_a_text_line_that_asks_two_questions(line):
-    with pytest.raises(FrameworkPackageError, match="asks one question"):
-        line_of("V1.2.5", _entry(form="text", line=line, follow_up=None))
+    with pytest.raises(ValidationError, match="asks one question"):
+        _loaded(_entry(form="text", line=line, follow_up=None))
 
 
 def test_the_loader_refuses_a_follow_up_that_asks_two_questions():
     follow_up = {"question": "Which call? How does it quote?", "opens_on": "yes"}
-    with pytest.raises(FrameworkPackageError, match="asks one question"):
-        line_of("V1.2.5", _entry(follow_up=follow_up))
+    with pytest.raises(ValidationError, match="asks one question"):
+        _loaded(_entry(follow_up=follow_up))
 
 
 def test_each_follow_up_opens_on_a_choice_line():
     assert all(
-        line.form == "choice" for line in QUESTION_LINES.values() if line.follow_up
+        line.form == "choice" for line in CATALOG.lines.values() if line.follow_up
     )
 
 
 def test_the_table_keys_are_the_catalog_requirement_ids():
-    assert list(QUESTION_LINES) == [requirement.id for requirement in REQUIREMENTS]
+    assert list(CATALOG.lines) == [
+        requirement.id for requirement in CATALOG.requirements
+    ]
 
 
 def test_the_maintainer_reviewed_every_line_and_the_table_says_so():
     """Provenance in a field the code reads, never in a sentence."""
-    assert {line.reviewed_by for line in QUESTION_LINES.values()} == {"mstarks01"}
-
-
-def _table(table: object, tmp_path, monkeypatch) -> None:
-    """Point the loader at a file that holds ``table``."""
-    path = tmp_path / "questions.json"
-    path.write_text(json.dumps(table), encoding="utf-8")
-    monkeypatch.setattr(questions, "_PATH", path)
-
-
-def _entries() -> dict[str, object]:
-    return json.loads(questions._PATH.read_text(encoding="utf-8"))
-
-
-def test_the_loader_refuses_a_table_that_misses_a_requirement(tmp_path, monkeypatch):
-    entries = _entries()
-    del entries[ELEMENT]
-    _table(entries, tmp_path, monkeypatch)
-    with pytest.raises(FrameworkPackageError, match=rf"missing \['{ELEMENT}'\]"):
-        questions._load()
-
-
-def test_the_loader_refuses_a_table_that_names_an_extra_requirement(
-    tmp_path, monkeypatch
-):
-    entries = _entries()
-    entries["V99.9.9"] = entries[ELEMENT]
-    _table(entries, tmp_path, monkeypatch)
-    with pytest.raises(FrameworkPackageError, match=r"extra \['V99.9.9'\]"):
-        questions._load()
-
-
-def test_the_loader_refuses_a_table_that_is_not_an_object(tmp_path, monkeypatch):
-    _table(list(_entries().values()), tmp_path, monkeypatch)
-    with pytest.raises(FrameworkPackageError, match="holds no JSON object"):
-        questions._load()
+    assert {line.reviewed_by for line in CATALOG.lines.values()} == {"mstarks01"}
 
 
 def test_a_line_leaves_the_element_words_a_hundred_characters():
@@ -200,7 +171,7 @@ def test_a_line_leaves_the_element_words_a_hundred_characters():
 def test_a_subject_the_critic_wrote_never_reaches_the_question(requirement):
     problems = _review(requirement, UnknownRef(subject=MODEL_WORDS))
     assert not problems
-    assert _asked(problems) == [QUESTION_LINES[requirement].asked_of(SYSTEM_WORDS)]
+    assert _asked(problems) == [CATALOG.lines[requirement].asked_of(SYSTEM_WORDS)]
 
 
 def test_an_either_line_without_an_element_asks_about_the_application():
@@ -212,7 +183,7 @@ def test_an_either_line_without_an_element_asks_about_the_application():
 def test_an_element_line_names_the_element_the_critic_chose():
     problems = _review(ELEMENT, UnknownRef(element_id="store:orders-db"))
     assert not problems
-    assert _asked(problems) == [QUESTION_LINES[ELEMENT].asked_of("Orders DB")]
+    assert _asked(problems) == [CATALOG.lines[ELEMENT].asked_of("Orders DB")]
     (ruling,) = problems.rulings
     assert [ref.element_id for ref in ruling.verdict.related_unknowns] == [""]
 
@@ -220,7 +191,7 @@ def test_an_element_line_names_the_element_the_critic_chose():
 def test_the_critic_s_words_beside_an_element_are_dropped():
     ref = UnknownRef(element_id="store:orders-db", subject=MODEL_WORDS)
     problems = _review(ELEMENT, ref)
-    assert _asked(problems) == [QUESTION_LINES[ELEMENT].asked_of("Orders DB")]
+    assert _asked(problems) == [CATALOG.lines[ELEMENT].asked_of("Orders DB")]
 
 
 @pytest.mark.parametrize(
@@ -321,14 +292,14 @@ def test_the_critic_s_element_wins_over_the_claim_s():
     ref = UnknownRef(element_id=ORDERS_DB)
     problems = _review(ELEMENT, ref, elements=(WEB_APP, CUSTOMER))
     assert not problems
-    assert _asked(problems) == [QUESTION_LINES[ELEMENT].asked_of("Orders DB")]
+    assert _asked(problems) == [CATALOG.lines[ELEMENT].asked_of("Orders DB")]
 
 
 @pytest.mark.parametrize("requirement", [ELEMENT, EITHER])
 def test_the_claim_s_one_element_fills_a_question_with_no_element(requirement):
     problems = _review(requirement, UnknownRef(), elements=(ORDERS_DB,))
     assert not problems
-    assert _asked(problems) == [QUESTION_LINES[requirement].asked_of("Orders DB")]
+    assert _asked(problems) == [CATALOG.lines[requirement].asked_of("Orders DB")]
 
 
 @pytest.mark.parametrize(
@@ -340,13 +311,13 @@ def test_the_claim_s_one_element_fills_a_question_with_no_element(requirement):
 )
 def test_an_either_line_names_two_or_three_claim_elements_in_order(elements, words):
     problems = _review(EITHER, UnknownRef(), elements=elements)
-    assert _asked(problems) == [QUESTION_LINES[EITHER].asked_of(words)]
+    assert _asked(problems) == [CATALOG.lines[EITHER].asked_of(words)]
 
 
 def test_an_either_line_reads_the_application_past_three_elements():
     elements = (CUSTOMER, WEB_APP, ORDERS_DB, LOGIN)
     problems = _review(EITHER, UnknownRef(), elements=elements)
-    assert _asked(problems) == [QUESTION_LINES[EITHER].asked_of(SYSTEM_WORDS)]
+    assert _asked(problems) == [CATALOG.lines[EITHER].asked_of(SYSTEM_WORDS)]
 
 
 def test_an_either_line_reads_the_application_where_the_list_is_too_long():
@@ -362,7 +333,7 @@ def test_an_either_line_reads_the_application_where_the_list_is_too_long():
         }
     )
     problems = _review(EITHER, UnknownRef(), model=model, elements=(CUSTOMER, WEB_APP))
-    assert _asked(problems) == [QUESTION_LINES[EITHER].asked_of(SYSTEM_WORDS)]
+    assert _asked(problems) == [CATALOG.lines[EITHER].asked_of(SYSTEM_WORDS)]
 
 
 def test_an_element_line_on_a_claim_of_several_elements_goes_to_the_re_ask():
@@ -373,4 +344,4 @@ def test_an_element_line_on_a_claim_of_several_elements_goes_to_the_re_ask():
 
 def test_a_system_line_ignores_the_claim_s_elements():
     problems = _review(SYSTEM, UnknownRef(), elements=(ORDERS_DB,))
-    assert _asked(problems) == [QUESTION_LINES[SYSTEM].worded()]
+    assert _asked(problems) == [CATALOG.lines[SYSTEM].worded()]

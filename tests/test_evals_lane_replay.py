@@ -31,7 +31,7 @@ from evals.harness.scorer import score_case
 from evals.reference_facts import load_facts
 from katra import frameworks
 from katra.execution import GraphExecutor
-from katra.frameworks import LANE_CLOSING_DOC, PACKAGES
+from katra.frameworks import PACKAGES
 from katra.frameworks.stride.record import (
     ArchivedThreatProposals,
     DraftThreat,
@@ -617,10 +617,6 @@ def test_a_stride_lane_reads_its_closing_last(recorded):
     assert closing
     assert len(stride_lanes) == 2 * len(FrameworkNodes("stride").lanes)
     assert len(stride_lanes) < len(seen)
-
-
-def test_the_closing_table_answers_for_every_package():
-    assert set(LANE_CLOSING_DOC) == set(PACKAGES)
 
 
 def test_fresh_leads_on_todays_run_are_the_leads_it_captured(recorded, case):  # noqa: F811

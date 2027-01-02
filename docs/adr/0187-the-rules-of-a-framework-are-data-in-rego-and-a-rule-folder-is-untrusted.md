@@ -30,6 +30,10 @@ and refuses all else.
 
 ### 1. The format
 
+> **Amended by [ADR 0188](0188-a-folder-of-data-describes-a-framework.md).** The rule
+> folder is `frameworks/<name>/lead_rules/`, and the folder above it holds the other
+> data files of the framework.
+
 A rule folder is `lead_rules/` in the folder of the package. It holds two files:
 
 - `rules.rego` holds the condition of each rule and of the **Precondition**. Its

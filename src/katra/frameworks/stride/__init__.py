@@ -1,55 +1,22 @@
-"""The STRIDE framework package: this repo's original analysis, as a package.
+"""STRIDE, this repository's original analysis, as a package.
 
-Twenty-one members and a text root at ``frameworks/stride/``. Everything here is
-*profile* — the tailoring this service applies — and nothing declares a catalog:
-STRIDE is a method rather than a published requirement set, so there is no
-external artifact to carry or to check a declaration against.
+The folder ``frameworks/stride/`` describes it (:mod:`katra.frameworks.folder`). This
+module holds what reads its record: how a threat ranks, and the unit that it sits in.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from types import MappingProxyType
 from typing import cast
 
 from pydantic import BaseModel, ConfigDict
 
 from katra.bands import Band, band_of
-from katra.claims import (
-    SEVERITY_ORDER,
-    Claim,
-    derive_severity_level,
-)
-from katra.frameworks import (
-    ElementCategories,
-    FrameworkPackage,
-    IdRule,
-    KnowledgeTables,
-    TargetBatches,
-    ThreatCategory,
-    TypeCategories,
-    Unit,
-    lane_of,
-)
-from katra.frameworks.stride.record import (
-    CATEGORY_LETTERS,
-    ID_FORMAT,
-    STRIDE_CATEGORIES,
-    STRIDE_VERSION,
-    DraftThreat,
-    StrideCategory,
-)
-from katra.frameworks.stride.rules import (
-    PREDICATE_CLASSES,
-    PREDICATE_READERS,
-    RULES,
-    stride_precondition,
-    stride_precondition_facts,
-)
-from katra.graph_api import SystemGraph, graph_element_nodes
-from katra.system_model import ELEMENT_TYPE_NOUNS, ElementPrefix
+from katra.claims import SEVERITY_ORDER, Claim, derive_severity_level
+from katra.frameworks import lane_of
+from katra.frameworks.folder import load_folder, packaged
+from katra.frameworks.stride.record import ID_FORMAT, DraftThreat
 
-__all__ = ["CASES", "NOTES", "STRIDE", "StrideOptions"]
+__all__ = ["STRIDE", "StrideOptions"]
 
 
 class StrideOptions(BaseModel):
@@ -65,126 +32,6 @@ class StrideOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-# Document -> the candidate rules that select it. The direction is
-# document-to-rules because what a maintainer edits is a document and its
-# applicability, and a rule-keyed table would spread one document's entry
-# across the file.
-#
-# Every rule ID here must exist in :data:`~katra.frameworks.stride.
-# rules.RULES` and every document must exist under this package's text root.
-# The package gate holds both true at deployment construction, so an edit to
-# either side that forgets the other refuses to start rather than silently
-# dropping material out of an agent's context.
-NOTES: dict[str, tuple[str, ...]] = {
-    "identity-at-a-boundary": (
-        "spoofing-unverified-boundary-auth",
-        "spoofing-unverified-external-caller",
-        # A stated absence of a second factor is this note's subject twice
-        # over: its "credential versus identity" paragraph is about what one
-        # factor proves, and its guardrail already separates an unknown
-        # control from a stated absence, which is the distinction the rule
-        # fires on.
-        "spoofing-second-factor-stated-absent",
-        # A receiver that does not check who supplied a thing is the note's
-        # "claim, not an assertion" failure, and a credential that stays valid
-        # is its distribution-versus-longevity paragraph.
-        "spoofing-origin-stated-unverified",
-        "spoofing-standing-credential",
-        # A path through an element in no trust boundary is this note's
-        # "network position presented as authentication": the element gives
-        # reach, and the question is who the far side takes the caller to be.
-        "spoofing-path-through-unplaced-element",
-    ),
-    "callback-and-webhook-trust": ("spoofing-unverified-external-caller",),
-    "transport-protection": (
-        "tampering-unprotected-transit-crossing",
-        "information-disclosure-unprotected-sensitive-transit",
-        # An element in no trust boundary between two zones is on the path,
-        # which is this note's "who occupies the path", and its "read versus
-        # alter" splits the two lanes.
-        "tampering-path-through-unplaced-element",
-        "information-disclosure-path-through-unplaced-element",
-    ),
-    "write-path-integrity": (
-        "tampering-unverified-write-to-store",
-        # An unsigned artifact is dangerous where its second reader runs it,
-        # which is this note's first point.
-        "tampering-signature-stated-unverified",
-        # Values nobody checks are this note's "stored content that becomes
-        # instruction", reached through a reader that trusts the shape alone.
-        "tampering-content-stated-unvalidated",
-    ),
-    "attribution-and-audit": (
-        "repudiation-unattributable-action",
-        "repudiation-shared-credential",
-        # A record naming the conduit rather than the actor is this note's
-        # first point.
-        "repudiation-record-names-intermediary",
-        # So is a path through an element in no trust boundary: the element
-        # is the conduit, and the record may name only it.
-        "repudiation-path-through-unplaced-element",
-    ),
-    "protection-at-rest": ("information-disclosure-store-at-rest-unverified",),
-    "cost-of-an-unauthenticated-request": (
-        "denial-of-service-internet-exposed-process",
-    ),
-    "failure-coupling": ("denial-of-service-shared-dependency",),
-    "privilege-transitions": ("elevation-of-privilege-privilege-zone-crossing",),
-    # The store-readers rule asks what a compromised reader of a store exposes,
-    # which is this note's pivot from the component to "the store it can read".
-    "compromise-inheritance": (
-        "elevation-of-privilege-inbound-from-exposed-process",
-        "information-disclosure-store-readers",
-    ),
-}
-
-# The same table for worked cases. A case may be selected by rules in several
-# lanes on purpose: the judgement it demonstrates — an unknown control is not a
-# missing one, a candidate the prose already answers — is not a property of one
-# lane, and the agent that receives it is whichever lane's rule fired.
-CASES: dict[str, tuple[str, ...]] = {
-    "unknown-is-not-absent": (
-        "spoofing-unverified-boundary-auth",
-        "information-disclosure-store-at-rest-unverified",
-        "tampering-unprotected-transit-crossing",
-        # The case teaches the reading the rule depends on. A row saying no
-        # second factor is required is a stated absence, so the threat is not
-        # conditional — which is the half of this case an agent gets wrong in
-        # the other direction.
-        "spoofing-second-factor-stated-absent",
-        # Each of these leads with a fact the sources state, not an unknown,
-        # so a finding on it is not conditional: the comparison half of this
-        # case.
-        "spoofing-origin-stated-unverified",
-        "spoofing-standing-credential",
-        "tampering-signature-stated-unverified",
-        "information-disclosure-destination-stated-unverified",
-        "tampering-content-stated-unvalidated",
-    ),
-    "stated-control-outside-the-model": (
-        "spoofing-unverified-boundary-auth",
-        "tampering-unverified-write-to-store",
-    ),
-    "spoofing-or-elevation": (
-        "elevation-of-privilege-privilege-zone-crossing",
-        "spoofing-unverified-external-caller",
-    ),
-    "two-threats-one-flow": (
-        "information-disclosure-unprotected-sensitive-transit",
-        "tampering-unverified-write-to-store",
-    ),
-    "chained-benign-facts": (
-        "elevation-of-privilege-inbound-from-exposed-process",
-        "denial-of-service-shared-dependency",
-    ),
-    "shared-credential-attribution": (
-        "repudiation-unattributable-action",
-        "repudiation-shared-credential",
-        "repudiation-record-names-intermediary",
-    ),
-}
-
-
 def _rank(claim: Claim) -> Band:
     """A threat's severity band: a critical threat first."""
     severity = cast(DraftThreat, claim).severity
@@ -197,114 +44,13 @@ def _control_unit_of(claim: Claim) -> str:
     return lane_of(claim) or ""
 
 
-def _element_categories() -> ElementCategories:
-    """STRIDE-per-element: the categories that each element type gets.
-
-    A data store gets R only where it holds logs.
-    """
-    entity, process, store, flow = (
-        ELEMENT_TYPE_NOUNS[prefix] for prefix in ("entity", "process", "store", "flow")
-    )
-    consider = "Threat categories to consider for"
-
-    def letters(*lanes: StrideCategory) -> tuple[str, ...]:
-        return tuple(CATEGORY_LETTERS[lane] for lane in lanes)
-
-    logs = letters("repudiation")
-    return ElementCategories(
-        categories=tuple(
-            ThreatCategory(letter=CATEGORY_LETTERS[lane], name=lane.replace("-", " "))
-            for lane in STRIDE_CATEGORIES
-        ),
-        by_type=MappingProxyType(
-            {
-                "external_entity": TypeCategories(
-                    letters=letters("spoofing", "repudiation"),
-                    conditional=(),
-                    hint=f"{consider} an {entity}. Its other threats go on its {flow}s.",
-                ),
-                "process": TypeCategories(
-                    letters=letters(*STRIDE_CATEGORIES),
-                    conditional=(),
-                    hint=f"{consider} a {process}.",
-                ),
-                "data_store": TypeCategories(
-                    letters=letters(
-                        "tampering", "information-disclosure", "denial-of-service"
-                    ),
-                    conditional=logs,
-                    hint=f"{consider} a {store}. {logs[0]} applies when it holds logs.",
-                ),
-            }
-        ),
-    )
-
-
-#: The element types that each lane analyzes: the analysis targets that each
-#: lane skill names, which are STRIDE-per-element with the data flow. A data
-#: store gets repudiation only where it holds logs, and code cannot tell that,
-#: so each data store is a target of repudiation. ``tests/test_target_batches.py``
-#: holds the three other types to :func:`_element_categories`.
-LANE_TARGET_TYPES: Mapping[StrideCategory, frozenset[ElementPrefix]] = MappingProxyType(
-    {
-        "spoofing": frozenset({"entity", "process"}),
-        "tampering": frozenset({"process", "store", "flow"}),
-        "repudiation": frozenset({"entity", "process", "store"}),
-        "information-disclosure": frozenset({"process", "store", "flow"}),
-        "denial-of-service": frozenset({"process", "store", "flow"}),
-        "elevation-of-privilege": frozenset({"process"}),
-    }
-)
-
-
-def lane_targets(graph: SystemGraph, lane: str) -> tuple[str, ...]:
-    """The ID of each element and data flow of the typed graph ``graph`` that
-    ``lane`` analyzes, in model order."""
-    types = LANE_TARGET_TYPES[cast(StrideCategory, lane)]
-    return tuple(node.id for node in graph_element_nodes(graph) if node.type in types)
-
-
-STRIDE = FrameworkPackage(
-    name="stride",
-    display_name="STRIDE",
-    version=STRIDE_VERSION,
-    lanes=STRIDE_CATEGORIES,
-    rules=RULES,
-    candidate_rules_version=2,
+STRIDE = packaged(
+    load_folder("stride"),
     record=DraftThreat,
-    id_rule=IdRule(
-        template=ID_FORMAT,
-        # Widened from ``StrideCategory`` to ``str``, because ``IdRule`` keys by
-        # lane and a lane is a plain slug on the contract: the package gate is
-        # what checks this table covers every declared lane.
-        prefix=MappingProxyType(
-            {str(lane): letter for lane, letter in CATEGORY_LETTERS.items()}
-        ),
-        lane_field="category",
-    ),
+    id_template=ID_FORMAT,
+    lane_field="category",
     options=StrideOptions,
-    precondition=stride_precondition,
-    precondition_facts=stride_precondition_facts,
-    knowledge=KnowledgeTables(
-        notes=MappingProxyType(NOTES), cases=MappingProxyType(CASES)
-    ),
-    predicate_classes=PREDICATE_CLASSES,
-    predicate_readers=PREDICATE_READERS,
     bands=SEVERITY_ORDER,
     rank=_rank,
-    units=tuple(
-        Unit(id=lane, grain="lane", lane=lane, inside=None)
-        for lane in STRIDE_CATEGORIES
-    ),
     control_unit_of=_control_unit_of,
-    element_categories=_element_categories(),
-    # Case 01: the critic wrote 28,916 output tokens, thinking included, for
-    # 18 drafts (1,606 a draft) on /v1, and 16,707 for 16 (1,044) end to end.
-    # 16,384 / 1,606 = 10.2, rounded down to a multiple of ten: 10.
-    critic_batch_size=10,
-    # Case 14 on claude-sonnet-5 with thinking high: the information
-    # disclosure lane wrote 50,190 output tokens, thinking included, for 17
-    # targets (2,952 a target). 49,152 / 2,952 = 16.7, rounded down to a
-    # multiple of five: 15.
-    target_batches=TargetBatches(size=15, targets=lane_targets),
 )

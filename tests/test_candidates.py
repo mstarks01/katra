@@ -26,7 +26,7 @@ from katra.candidates import (
     generate_candidates,
 )
 from katra.claims import Ground
-from katra.frameworks.stride import NOTES, STRIDE
+from katra.frameworks.stride import STRIDE
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.graph_api import RecordGraph
 from katra.model_size import MAX_ELEMENTS
@@ -973,8 +973,10 @@ class TestTheThroughPathRules:
         change or read, and repudiation reads a record that names only the
         element in between."""
         notes = {
-            rule_id: {name for name, ids in NOTES.items() if rule_id in ids}
-            for ids in NOTES.values()
+            rule_id: {
+                name for name, ids in STRIDE.knowledge.notes.items() if rule_id in ids
+            }
+            for ids in STRIDE.knowledge.notes.values()
             for rule_id in ids
             if rule_id.endswith("-path-through-unplaced-element")
         }

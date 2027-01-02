@@ -6,6 +6,7 @@ from collections import Counter
 from itertools import combinations
 
 import pytest
+from pydantic import ValidationError
 
 from katra.capabilities import (
     ALWAYS,
@@ -17,14 +18,8 @@ from katra.capabilities import (
     resolve,
 )
 from katra.frameworks import PACKAGES, readers_of_capabilities
-from katra.frameworks.asvs import applicability
-from katra.frameworks.asvs.applicability import (
-    APPLICABILITY,
-    RATIONALES,
-    REVIEWED_BY,
-    applicability_for,
-)
-from katra.frameworks.asvs.catalog import REQUIREMENTS
+from katra.frameworks.asvs.catalog import CATALOG
+from katra.frameworks.folder import ApplicabilityRow
 
 
 def _known(**states: Presence) -> dict[str, CapabilityFact]:
@@ -35,33 +30,35 @@ def _known(**states: Presence) -> dict[str, CapabilityFact]:
 
 
 def test_every_requirement_has_exactly_one_row():
-    assert list(APPLICABILITY) == [requirement.id for requirement in REQUIREMENTS]
+    assert list(CATALOG.rows) == [
+        requirement.id for requirement in CATALOG.requirements
+    ]
 
 
 @pytest.mark.parametrize(("level", "count"), [(1, 70), (2, 253), (3, 345)])
 def test_each_level_selects_its_cumulative_set(level, count):
-    assert len(applicability_for(level, {})) == count
+    assert len(CATALOG.applicability_for(level, {})) == count
 
 
 @pytest.mark.parametrize("level", [1, 2, 3])
 def test_silence_rules_nothing_out(level):
     states = Counter(
-        decision.state for decision in applicability_for(level, {}).values()
+        decision.state for decision in CATALOG.applicability_for(level, {}).values()
     )
     assert states["not-applicable"] == 0
 
 
 def test_an_unknown_names_the_capabilities_that_would_settle_it():
-    for requirement, decision in applicability_for(3, {}).items():
+    for requirement, decision in CATALOG.applicability_for(3, {}).items():
         if decision.state == "unknown":
             assert decision.missing, requirement
         else:
-            assert APPLICABILITY[requirement] == ALWAYS, requirement
+            assert CATALOG.rows[requirement].applies_if == ALWAYS, requirement
 
 
 def test_every_answer_is_deterministic():
     known = _known(oauth="present", oauth_client="absent", webrtc="present")
-    assert applicability_for(3, known) == applicability_for(3, known)
+    assert CATALOG.applicability_for(3, known) == CATALOG.applicability_for(3, known)
 
 
 def test_every_capability_has_a_package_that_reads_it():
@@ -81,23 +78,21 @@ def test_every_capability_that_a_package_declares_is_in_the_table():
 
 
 def test_every_row_carries_a_rationale_and_a_review_field():
-    assert set(RATIONALES) == set(APPLICABILITY) == set(REVIEWED_BY)
-    assert all(isinstance(REVIEWED_BY[row], (str, type(None))) for row in REVIEWED_BY)
+    assert all(row.rationale.strip() for row in CATALOG.rows.values())
+    assert {row.reviewed_by for row in CATALOG.rows.values()} == {"mstarks01"}
 
 
 @pytest.mark.parametrize("rationale", [["a reason"], " ", None])
-def test_a_rationale_that_is_not_text_is_an_issue(monkeypatch, rationale):
+def test_a_rationale_that_is_not_text_is_refused(rationale):
     """A list would reach the report as its own ``repr``."""
-    first = {**applicability._ROWS[0], "rationale": rationale}
-    monkeypatch.setattr(applicability, "_ROWS", [first, *applicability._ROWS[1:]])
+    row = {**CATALOG.rows["V1.1.1"].model_dump(), "rationale": rationale}
 
-    assert f"{first['id']}: the rationale is not a non-blank string" in (
-        applicability._issues()
-    )
+    with pytest.raises(ValidationError, match="rationale"):
+        ApplicabilityRow.model_validate(row)
 
 
 def test_no_oauth_rules_out_the_whole_chapter():
-    decisions = applicability_for(3, _known(oauth="absent"))
+    decisions = CATALOG.applicability_for(3, _known(oauth="absent"))
     chapter = [row for row in decisions if row.startswith("V10.")]
     assert chapter
     for row in chapter:
@@ -106,7 +101,7 @@ def test_no_oauth_rules_out_the_whole_chapter():
 
 
 def test_oauth_present_leaves_only_the_role_questions_open():
-    decisions = applicability_for(3, _known(oauth="present"))
+    decisions = CATALOG.applicability_for(3, _known(oauth="present"))
     assert decisions["V10.1.1"].state == "applicable"
     assert decisions["V10.4.1"].missing == ("oauth-authorization-server",)
     assert decisions["V10.5.1"].missing == ("oauth-client", "oidc-relying-party")
@@ -114,7 +109,7 @@ def test_oauth_present_leaves_only_the_role_questions_open():
 
 def test_an_oauth_client_is_not_asked_the_authorization_server_rules():
     known = _known(oauth_client="present", oauth_authorization_server="absent")
-    decisions = applicability_for(3, known)
+    decisions = CATALOG.applicability_for(3, known)
     assert decisions["V10.2.3"].state == "applicable"
     assert decisions["V10.4.1"].state == "not-applicable"
     assert decisions["V10.6.1"].state == "not-applicable"
@@ -127,7 +122,7 @@ def test_a_clients_code_flow_does_not_apply_the_servers_code_flow_rules():
         oidc_relying_party="present",
         oauth_authorization_server="present",
     )
-    decisions = applicability_for(3, known)
+    decisions = CATALOG.applicability_for(3, known)
     assert decisions["V10.2.1"].state == "applicable"
     assert decisions["V10.5.1"].state == "applicable"
     assert decisions["V10.4.2"].missing == ("server-code-flow",)
@@ -194,8 +189,8 @@ def test_a_conjunction_names_one_party_through_its_parent():
     """ADR 0063: a conjunction outside its list pairs a child with its parent."""
     unrelated = {
         unit
-        for unit, expression in APPLICABILITY.items()
-        if any(_unrelated_pairs(expression))
+        for unit, row in CATALOG.rows.items()
+        if any(_unrelated_pairs(row.applies_if))
     }
     assert unrelated == WHOLE_APPLICATION_CONJUNCTIONS
 
@@ -203,7 +198,7 @@ def test_a_conjunction_names_one_party_through_its_parent():
 def test_the_scan_rule_reads_only_whether_untrusted_files_are_sent_on():
     """Files sent on to another system count, so no download rules it out."""
     for state in ("present", "absent"):
-        decisions = applicability_for(3, _known(file_download=state))
+        decisions = CATALOG.applicability_for(3, _known(file_download=state))
         assert decisions["V5.4.3"].missing == ("untrusted-file-download",)
 
 
@@ -212,13 +207,15 @@ def test_an_assurance_policy_applies_only_to_the_party_it_names():
         idp_assurance_policy="present",
         oauth_resource_server="present",
     )
-    decisions = applicability_for(3, known)
+    decisions = CATALOG.applicability_for(3, known)
     assert decisions["V6.8.4"].state == "applicable"
     assert decisions["V10.3.4"].missing == ("resource-server-assurance-policy",)
 
 
 def test_webrtc_without_turn_keeps_the_rest_of_the_chapter():
-    decisions = applicability_for(3, _known(webrtc="present", turn_server="absent"))
+    decisions = CATALOG.applicability_for(
+        3, _known(webrtc="present", turn_server="absent")
+    )
     assert decisions["V17.1.1"].state == "not-applicable"
     assert decisions["V17.2.1"].state == "applicable"
     assert decisions["V17.2.2"].state == "unknown"
@@ -227,14 +224,16 @@ def test_webrtc_without_turn_keeps_the_rest_of_the_chapter():
 def test_a_missing_control_never_rules_out_its_own_requirement():
     # V16.3.1 asks that authentication be logged: it applies because the
     # application authenticates, whatever the input says about logging.
-    decisions = applicability_for(2, _known(authentication="present"))
+    decisions = CATALOG.applicability_for(2, _known(authentication="present"))
     assert decisions["V16.3.1"].state == "applicable"
     # V6.3.3 asks for a second factor, so its absence cannot rule it out.
-    assert "multi-factor-authentication" not in expression_keys(APPLICABILITY["V6.3.3"])
+    assert "multi-factor-authentication" not in expression_keys(
+        CATALOG.rows["V6.3.3"].applies_if
+    )
 
 
 def test_the_browser_chapter_leaves_a_machine_to_machine_api():
-    decisions = applicability_for(3, _known(browser_frontend="absent"))
+    decisions = CATALOG.applicability_for(3, _known(browser_frontend="absent"))
     chapter = [row for row in decisions if row.startswith("V3.")]
     ruled_out = [row for row in chapter if decisions[row].state == "not-applicable"]
     assert ruled_out == [row for row in chapter if row not in {"V3.2.1", "V3.4.2"}]

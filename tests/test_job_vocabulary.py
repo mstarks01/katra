@@ -42,7 +42,7 @@ from katra.frameworks import (
     reads_capabilities,
     vocabulary,
 )
-from katra.frameworks.asvs.applicability import applicability_for
+from katra.frameworks.asvs.catalog import CATALOG
 from katra.graph_api import RecordGraph
 from katra.graph_state import (
     STATE_ASSERTION_CATALOG,
@@ -187,26 +187,13 @@ EDITS: tuple[tuple[str, str, str], ...] = (
     ),
     *(
         (
-            f"frameworks/{package}/rules.py",
-            "PREDICATE_CLASSES: Mapping[str, ReadClass] = MappingProxyType(\n    {\n",
-            "".join(f'"{n}": "unused",\n' for n in (PLANTED_FACT, *PLANTED_PARTS)),
+            f"../../frameworks/{package}/framework.toml",
+            "unused = [",
+            "".join(f'"{name}", ' for name in (PLANTED_FACT, *PLANTED_PARTS)),
         )
         for package in sorted(PACKAGES)
     ),
     ("claims.py", "FrameworkName = Literal[", '"third", '),
-    (
-        "frameworks/__init__.py",
-        (
-            "LANE_CLOSING_DOC: Mapping[FrameworkName, str | None] = MappingProxyType(\n"
-            "    {"
-        ),
-        '"third": None, ',
-    ),
-    (
-        "frameworks/__init__.py",
-        "CONTENT_LICENSE: Mapping[FrameworkName, str] = MappingProxyType(\n    {",
-        '"third": "Apache-2.0", ',
-    ),
     (
         "frameworks/__init__.py",
         "PACKAGES: Mapping[FrameworkName, FrameworkPackage] = MappingProxyType(\n    {",
@@ -252,7 +239,7 @@ def reader_run() -> dict[str, Any]:
     stated = graph._stated_node_func(keys, selection)
     stated(ctx.state[STATE_VALID_MODEL], ctx, sources)
     model = SystemModel.model_validate(ctx.state[STATE_VALID_MODEL])
-    decisions = applicability_for(3, model.capability_facts())
+    decisions = CATALOG.applicability_for(3, model.capability_facts())
     return {
         "table": ctx.state[STATE_CAPABILITY_TABLE],
         "stated": sorted(statement.capability for statement in model.capabilities),
@@ -311,7 +298,8 @@ def installed(tmp_path_factory) -> dict[str, Any]:
         source,
         ignore=shutil.ignore_patterns("__pycache__"),
     )
-    for folder in ("config", "domains", "frameworks", "prompts"):
+    shutil.copytree(CHECKOUT_ROOT / "frameworks", root / "frameworks")
+    for folder in ("config", "domains", "prompts"):
         (root / folder).symlink_to(CHECKOUT_ROOT / folder)
     for file, line, added in EDITS:
         _add_after(source / file, line, added)

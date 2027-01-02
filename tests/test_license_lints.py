@@ -46,7 +46,7 @@ import pytest
 
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra.diagrams import _install_steps
-from katra.frameworks import CONTENT_LICENSE
+from katra.frameworks import PACKAGES
 from katra.install_paths import DEFAULT_DIAGRAM_READER_DIR
 from tests.source_tree import WHOLE_TREE, held_files, in_scope, matching
 
@@ -128,7 +128,7 @@ class ThirdPartyWork:
         )
 
 
-ASVS_CATALOG = "src/katra/frameworks/asvs/catalog.json"
+ASVS_CATALOG = "frameworks/asvs/catalog.json"
 
 
 def _asvs_requirements() -> tuple[str, ...]:
@@ -492,9 +492,9 @@ def test_notice_names_every_work_and_its_upstream_license(name):
 
 
 def test_every_package_carrying_foreign_text_agrees_with_the_register():
-    """``CONTENT_LICENSE`` and this register describe one fact from two sides.
+    """A package's ``content_license`` and this register describe one fact twice.
 
-    The table answers "what licence does this package's text carry"; the register
+    The field answers "what licence does this package's text carry"; the register
     answers "which files, and on whose authority". They disagree only by mistake,
     and a disagreement is how a package ends up declared one way and attributed
     another.
@@ -505,20 +505,21 @@ def test_every_package_carrying_foreign_text_agrees_with_the_register():
         for path in work.paths()
     }
 
-    for package, declared in CONTENT_LICENSE.items():
+    for name, package in PACKAGES.items():
+        declared = package.content_license
         governed_here = {
             license_id
             for path, license_id in from_register.items()
-            if f"/{package}/" in path or f"frameworks/{package}" in path
+            if path.startswith(f"frameworks/{name}/")
         }
         if declared == "Apache-2.0":
             assert not governed_here - {"Apache-2.0"}, (
-                f"{package} declares Apache-2.0 while the register puts"
+                f"{name} declares Apache-2.0 while the register puts"
                 f" {governed_here} on files inside it."
             )
         else:
             assert governed_here == {declared}, (
-                f"{package} declares {declared} and the register puts"
+                f"{name} declares {declared} and the register puts"
                 f" {governed_here or 'nothing'} on files inside it."
             )
 

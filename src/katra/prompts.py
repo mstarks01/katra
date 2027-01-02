@@ -41,7 +41,7 @@ from typing import Literal
 from katra.assertions import EXTRACTED, Predicate, referent_type
 from katra.capabilities import CAPABILITIES
 from katra.claims import FrameworkName
-from katra.frameworks import LANE_CLOSING_DOC, OUTPUT_DOC
+from katra.frameworks import LANE_CLOSING_DOC, OUTPUT_DOC, package_for
 from katra.markdown_loader import MarkdownLoader
 from katra.question_kinds import QUESTION_KINDS, QuestionKindName
 from katra.skills import lane_exemplars_doc
@@ -130,8 +130,9 @@ def lane_closing(
     package_loader: MarkdownLoader, framework: FrameworkName
 ) -> str | None:
     """The text a lane of ``framework`` reads last, or ``None`` where it has none."""
-    doc = LANE_CLOSING_DOC[framework]
-    return package_loader.load(doc).strip() if doc else None
+    if not package_for(framework).lane_closing:
+        return None
+    return package_loader.load(LANE_CLOSING_DOC).strip()
 
 
 def compose_critic_prompt(

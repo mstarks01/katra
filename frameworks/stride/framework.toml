@@ -1,0 +1,180 @@
+# What STRIDE is, as katra reads it. `katra.frameworks.folder` states what this file
+# may hold. STRIDE is a method and not a published standard, so the folder has no
+# catalog.
+
+display_name = "STRIDE"
+
+# The version of the rules, the lanes and the lane texts of this repository, because
+# STRIDE has no releases. Change it when a change of one of them changes what a claim
+# means. `docs/STRIDE-Profile.md` describes what it versions.
+version = "1.0"
+
+# The licence of the texts of this folder.
+license = "Apache-2.0"
+
+# The version of the Candidate rules. Change it with each change of the leads that the
+# rules give for the same facts.
+candidate_rules_version = 2
+
+# Case 01: the critic wrote 28,916 output tokens, thinking included, for 18 drafts
+# (1,606 a draft) on /v1, and 16,707 for 16 (1,044) end to end. 16,384 / 1,606 = 10.2,
+# rounded down to a multiple of ten: 10.
+critic_batch_size = 10
+
+# Case 14 on claude-sonnet-5 with thinking high: the information disclosure lane wrote
+# 50,190 output tokens, thinking included, for 17 targets (2,952 a target).
+# 49,152 / 2,952 = 16.7, rounded down to a multiple of five: 15.
+target_batch_size = 15
+
+# Each lane reads `lane_closing.md` last. It asks the lane to address each lead and each
+# crossing (ADR 0030). Inside the instruction, before the exemplars, the same text lost
+# most of its effect (QA-2026-09-26-01-E4).
+lane_closing = true
+
+# The predicates with no graph field that only a lane reads, as an evidence row. The
+# value of each one is free text, or it names a role, an owner or a resource that the
+# graph often has no element for, and a rule reads structure and never prose.
+evidence = [
+  "administrative-authority",
+  "authorization-grant",
+  "credential-custody",
+  "credential-lifetime",
+  "tenant-ownership",
+]
+# The ones that the framework has no use for, so that no lane gets a row of them.
+unused = []
+
+# The lanes, in the order of STRIDE. `prefix` starts the ID of each threat of the lane,
+# such as S-01, and it is the letter of the category in the reading editor. `targets`
+# are the types that the lane analyzes, as its skill names them: STRIDE-per-element,
+# with the data flow. A data store gets repudiation only where it holds logs, and code
+# cannot tell that, so each data store is a target of repudiation.
+[lanes]
+spoofing = { prefix = "S", targets = ["entity", "process"] }
+tampering = { prefix = "T", targets = ["process", "store", "flow"] }
+repudiation = { prefix = "R", targets = ["entity", "process", "store"] }
+information-disclosure = { prefix = "I", targets = ["process", "store", "flow"] }
+denial-of-service = { prefix = "D", targets = ["process", "store", "flow"] }
+elevation-of-privilege = { prefix = "E", targets = ["process"] }
+
+# The line under the categories of an element in the reading editor. `conditional` names
+# the lanes that apply only in the case that the line states.
+[elements.entity]
+hint = """
+Threat categories to consider for an external entity. Its other threats go on its data \
+flows."""
+
+[elements.process]
+hint = "Threat categories to consider for a process."
+
+[elements.store]
+hint = "Threat categories to consider for a data store. R applies when it holds logs."
+conditional = ["repudiation"]
+
+# Each Reference Note of `notes/`, and the rules that select it. The start of the
+# service refuses a rule or a note that does not exist.
+[notes]
+identity-at-a-boundary = [
+  "spoofing-unverified-boundary-auth",
+  "spoofing-unverified-external-caller",
+  # A stated absence of a second factor is this note's subject twice
+  # over: its "credential versus identity" paragraph is about what one
+  # factor proves, and its guardrail already separates an unknown
+  # control from a stated absence, which is the distinction the rule
+  # fires on.
+  "spoofing-second-factor-stated-absent",
+  # A receiver that does not check who supplied a thing is the note's
+  # "claim, not an assertion" failure, and a credential that stays valid
+  # is its distribution-versus-longevity paragraph.
+  "spoofing-origin-stated-unverified",
+  "spoofing-standing-credential",
+  # A path through an element in no trust boundary is this note's
+  # "network position presented as authentication": the element gives
+  # reach, and the question is who the far side takes the caller to be.
+  "spoofing-path-through-unplaced-element",
+]
+callback-and-webhook-trust = ["spoofing-unverified-external-caller"]
+transport-protection = [
+  "tampering-unprotected-transit-crossing",
+  "information-disclosure-unprotected-sensitive-transit",
+  # An element in no trust boundary between two zones is on the path,
+  # which is this note's "who occupies the path", and its "read versus
+  # alter" splits the two lanes.
+  "tampering-path-through-unplaced-element",
+  "information-disclosure-path-through-unplaced-element",
+]
+write-path-integrity = [
+  "tampering-unverified-write-to-store",
+  # An unsigned artifact is dangerous where its second reader runs it,
+  # which is this note's first point.
+  "tampering-signature-stated-unverified",
+  # Values nobody checks are this note's "stored content that becomes
+  # instruction", reached through a reader that trusts the shape alone.
+  "tampering-content-stated-unvalidated",
+]
+attribution-and-audit = [
+  "repudiation-unattributable-action",
+  "repudiation-shared-credential",
+  # A record naming the conduit rather than the actor is this note's
+  # first point.
+  "repudiation-record-names-intermediary",
+  # So is a path through an element in no trust boundary: the element
+  # is the conduit, and the record may name only it.
+  "repudiation-path-through-unplaced-element",
+]
+protection-at-rest = ["information-disclosure-store-at-rest-unverified"]
+cost-of-an-unauthenticated-request = [
+  "denial-of-service-internet-exposed-process",
+]
+failure-coupling = ["denial-of-service-shared-dependency"]
+privilege-transitions = ["elevation-of-privilege-privilege-zone-crossing"]
+# The store-readers rule asks what a compromised reader of a store exposes,
+# which is this note's pivot from the component to "the store it can read".
+compromise-inheritance = [
+  "elevation-of-privilege-inbound-from-exposed-process",
+  "information-disclosure-store-readers",
+]
+
+# Each Worked Case of `cases/`, and the rules that select it. Rules of several lanes can
+# select one case, because the judgement that it shows belongs to no lane: an unknown
+# control is not a missing one.
+[cases]
+unknown-is-not-absent = [
+  "spoofing-unverified-boundary-auth",
+  "information-disclosure-store-at-rest-unverified",
+  "tampering-unprotected-transit-crossing",
+  # The case teaches the reading the rule depends on. A row saying no
+  # second factor is required is a stated absence, so the threat is not
+  # conditional — which is the half of this case an agent gets wrong in
+  # the other direction.
+  "spoofing-second-factor-stated-absent",
+  # Each of these leads with a fact the sources state, not an unknown,
+  # so a finding on it is not conditional: the comparison half of this
+  # case.
+  "spoofing-origin-stated-unverified",
+  "spoofing-standing-credential",
+  "tampering-signature-stated-unverified",
+  "information-disclosure-destination-stated-unverified",
+  "tampering-content-stated-unvalidated",
+]
+stated-control-outside-the-model = [
+  "spoofing-unverified-boundary-auth",
+  "tampering-unverified-write-to-store",
+]
+spoofing-or-elevation = [
+  "elevation-of-privilege-privilege-zone-crossing",
+  "spoofing-unverified-external-caller",
+]
+two-threats-one-flow = [
+  "information-disclosure-unprotected-sensitive-transit",
+  "tampering-unverified-write-to-store",
+]
+chained-benign-facts = [
+  "elevation-of-privilege-inbound-from-exposed-process",
+  "denial-of-service-shared-dependency",
+]
+shared-credential-attribution = [
+  "repudiation-unattributable-action",
+  "repudiation-shared-credential",
+  "repudiation-record-names-intermediary",
+]

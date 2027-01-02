@@ -47,7 +47,6 @@ from evals.harness.instruments import INSTRUMENTS, PACKAGE_SCORERS
 from evals.harness.paths import REPO_ROOT
 from katra.claims import FRAMEWORK_NAMES, Claim, FrameworkAnalysis
 from katra.frameworks import (
-    CONTENT_LICENSE,
     PACKAGES,
     SCHEMAS,
     unprojected_predicates,
@@ -391,12 +390,6 @@ DECLARED: dict[str, str] = {
         " another package skips it rather than fails in it. The"
         " per-case mechanical dispatch is `PACKAGE_SCORERS`, a table keyed by"
         " framework."
-    ),
-    "webapp/page_words.py": (
-        "UNIT_TEXT_CREDITS is a table keyed by framework, and"
-        " tests/test_page_words.py holds its keys to `FrameworkName`. A package"
-        " whose text carries another licence than the repository names its"
-        " source there."
     ),
     "webapp/review.py": (
         "QUESTIONS is a table keyed by framework, checked against PACKAGES at"
@@ -1303,31 +1296,6 @@ def test_the_lint_declaration_does_not_rot():
     assert not stale, f"declared but no longer package-scoped: {stale}"
 
 
-def test_every_package_declares_a_content_license():
-    """No package ships text without saying which licence governs it.
-
-    A package that quotes a published standard inherits that standard's licence.
-    Nothing in the tree makes that visible: the requirement sentences read like
-    any other prompt text, and a wheel that ships them under the wrong licence
-    builds and passes. So the table is the record, and a missing key is the only
-    thing that can raise.
-    """
-    missing = sorted(set(PACKAGES) - set(CONTENT_LICENSE))
-
-    assert not missing, (
-        f"{missing} is registered and declares no content licence. Add an entry"
-        " to CONTENT_LICENSE: the repo licence if the package's text is written"
-        " here, or the standard's licence if it reproduces one."
-    )
-
-
-def test_the_content_license_table_names_no_package_this_build_lacks():
-    """And a key for a package that left is stale rather than harmless."""
-    stale = sorted(set(CONTENT_LICENSE) - set(PACKAGES))
-
-    assert not stale, f"declared a content licence for unregistered: {stale}"
-
-
 def test_notice_names_every_package_licensed_apart_from_the_repo():
     """A licence the repo's own does not cover needs its attribution shipped.
 
@@ -1339,8 +1307,9 @@ def test_notice_names_every_package_licensed_apart_from_the_repo():
     notice = (REPO_ROOT / "NOTICE").read_text()
     unattributed = sorted(
         name
-        for name, license_id in CONTENT_LICENSE.items()
-        if license_id != "Apache-2.0" and license_id not in notice
+        for name, package in PACKAGES.items()
+        if package.content_license != "Apache-2.0"
+        and package.content_license not in notice
     )
 
     assert not unattributed, (
@@ -1835,8 +1804,8 @@ def test_a_predicate_that_a_rule_names_is_required():
 
     This reads the strings in the functions of the modules that hold the rules
     of each package, and the strings of its rules in Rego.
-    ``tests/test_predicate_readers.py`` holds each predicate that the
-    ``predicate_readers`` of a package names."""
+    ``tests/test_predicate_readers.py`` holds each predicate that a
+    rule gives a lead on."""
     named = {
         name: {
             node.value

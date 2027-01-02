@@ -105,7 +105,6 @@ from katra.frameworks.asvs.record import (
 )
 from katra.frameworks.stride.record import (
     LANES_OF_VERB,
-    STRIDE_VERSION,
     DraftThreat,
     StrideAnalysis,
     Threat,
@@ -1399,7 +1398,7 @@ def sample_threat(
     fields: dict[str, Any] = {
         "id": threat_id,
         "framework": "stride",
-        "framework_version": STRIDE_VERSION,
+        "framework_version": PACKAGES["stride"].version,
         "category": category,
         "title": "Session cookie theft enables account takeover",
         "description": "Stolen session cookies let an attacker impersonate"
@@ -1476,7 +1475,7 @@ def sample_analysis(
         rejected_threats = []
     return StrideAnalysis(
         framework="stride",
-        framework_version=STRIDE_VERSION,
+        framework_version=PACKAGES["stride"].version,
         disclaimer=STRIDE_DISCLAIMER,
         claims=threats,
         rejected_claims=rejected_threats,

@@ -1533,7 +1533,7 @@ def test_ruling_view_carries_the_unit_text_a_package_supplies():
         Ground,
         Verdict,
     )
-    from katra.frameworks.asvs.catalog import requirement_text
+    from katra.frameworks.asvs.catalog import CATALOG
     from katra.frameworks.asvs.record import RequirementRuling
 
     (stride_view,) = critic._ruling_view(
@@ -1566,7 +1566,7 @@ def test_ruling_view_carries_the_unit_text_a_package_supplies():
     )
 
     assert "unit_text" not in stride_view
-    assert asvs_view["unit_text"] == requirement_text("V6.2.1")
+    assert asvs_view["unit_text"] == CATALOG.requirement_text("V6.2.1")
     assert "8 characters" in asvs_view["unit_text"]
 
 

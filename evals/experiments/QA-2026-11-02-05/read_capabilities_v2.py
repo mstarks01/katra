@@ -21,6 +21,8 @@ import json
 import sys
 from pathlib import Path
 
+from katra.frameworks.asvs.applicability import applicability_for
+
 from evals.harness.artifact import repo_commit
 from evals.harness.node_call import node_call
 from katra.capabilities import CAPABILITIES
@@ -31,7 +33,6 @@ from katra.capability_reader import (
 from katra.deployment import Deployment
 from katra.execution import seed_state
 from katra.extraction_gate import after_gate
-from katra.frameworks.asvs.applicability import applicability_for
 from katra.graph import CAPABILITIES_NODE
 from katra.markdown_loader import MarkdownLoader
 from katra.node_requests import node_request

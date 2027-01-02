@@ -75,24 +75,15 @@ from katra.claims import (
     build_block_summary,
     deferral_reason,
 )
-from katra.frameworks.asvs.applicability import (
-    CAPABILITY_KEYS,
-    RATIONALES,
-    applicability_for,
-)
 from katra.frameworks.asvs.catalog import (
     ASVS_LEVELS,
     ASVS_VERSION,
-    CHAPTER_NUMBERS,
+    CATALOG,
     DOCUMENTATION_REQUIREMENTS,
     AsvsChapter,
     AsvsLevel,
-    published_text,
     requirement_band,
-    requirement_id,
-    requirements_for,
 )
-from katra.frameworks.asvs.questions import QUESTION_LINES
 from katra.graph_api import SystemGraph
 from katra.model_size import clipped
 from katra.parsing import table_entry
@@ -204,7 +195,7 @@ class DraftRequirementRuling(Claim):
 
     #: The question line of each requirement. An ID that names no requirement,
     #: which a stored report can hold, has no line.
-    QUESTION_LINES: ClassVar[Mapping[str, QuestionLine]] = QUESTION_LINES
+    QUESTION_LINES: ClassVar[Mapping[str, QuestionLine]] = CATALOG.lines
 
     chapter: AsvsChapter
     # The lane's own statement of what the draft is (ADR 0028), carried from
@@ -228,20 +219,20 @@ class DraftRequirementRuling(Claim):
         """Whether each requirement at the job's level applies, and why.
 
         **The one reader of a requirement's decision.** Each requirement's rule
-        in :mod:`~katra.frameworks.asvs.applicability` is read over the
+        in ``applicability.json`` is read over the
         capability facts of the typed graph
         (:meth:`~katra.graph_api.SystemGraph.capability_facts`).
         :meth:`ruled_out` reads these entries, so the lanes, the scope and the
         report hold one answer.
         """
         level = AsvsOptions.model_validate(options).level
-        decisions = applicability_for(level, graph.capability_facts())
+        decisions = CATALOG.applicability_for(level, graph.capability_facts())
         return [_entry(unit, decision) for unit, decision in decisions.items()]
 
     @classmethod
     def capability_keys(cls) -> frozenset[str]:
         """Every capability a row of the applicability table reads."""
-        return CAPABILITY_KEYS
+        return CATALOG.capability_keys
 
     @classmethod
     def unit_band(cls, unit: str) -> Band | None:
@@ -259,7 +250,9 @@ class DraftRequirementRuling(Claim):
         requirement.
         """
         level = AsvsOptions.model_validate(options).level
-        chapter = {requirement.id for requirement in requirements_for(level, lane)}
+        chapter = {
+            requirement.id for requirement in CATALOG.requirements_for(level, lane)
+        }
         return {
             entry.unit: entry.reason
             for entry in cls.applicability(graph, options)
@@ -273,7 +266,9 @@ class DraftRequirementRuling(Claim):
         """The chapter's requirements the rule says apply, read off
         :meth:`applicability`."""
         level = AsvsOptions.model_validate(options).level
-        chapter = {requirement.id for requirement in requirements_for(level, lane)}
+        chapter = {
+            requirement.id for requirement in CATALOG.requirements_for(level, lane)
+        }
         return {
             entry.unit: entry.reason
             for entry in cls.applicability(graph, options)
@@ -298,7 +293,7 @@ class DraftRequirementRuling(Claim):
         """
         level = AsvsOptions.model_validate(options).level
         known = graph.capability_facts()
-        decisions = applicability_for(level, known)
+        decisions = CATALOG.applicability_for(level, known)
         return open_capability_needs(
             decisions, lambda unit: requirement_band(unit).order, known
         )
@@ -307,7 +302,9 @@ class DraftRequirementRuling(Claim):
     def units_for(cls, options: Mapping[str, Any], lane: str) -> tuple[str, ...]:
         """The chapter's requirement identifiers at the level the job asked for."""
         level = AsvsOptions.model_validate(options).level
-        return tuple(requirement.id for requirement in requirements_for(level, lane))
+        return tuple(
+            requirement.id for requirement in CATALOG.requirements_for(level, lane)
+        )
 
     @classmethod
     def unit_of(cls, draft: Claim) -> str:
@@ -341,7 +338,7 @@ class DraftRequirementRuling(Claim):
     @classmethod
     def text_of_unit(cls, unit: str) -> str:
         """The catalog's words for one unit, or ``""`` for an unknown ID."""
-        return published_text(unit)
+        return CATALOG.published_text(unit)
 
     @classmethod
     def partition_proposals(
@@ -381,11 +378,11 @@ class DraftRequirementRuling(Claim):
             for proposal in proposals
             if kinds[id(proposal)]
             and kinds[id(proposal)] not in carried
-            and requirement_id(lane, proposal.requirement) not in covered
+            and CATALOG.requirement_id(lane, proposal.requirement) not in covered
         ]
         kept = [proposal for proposal in proposals if proposal not in defer]
         return kept, {
-            requirement_id(lane, proposal.requirement): kinds[id(proposal)]
+            CATALOG.requirement_id(lane, proposal.requirement): kinds[id(proposal)]
             for proposal in defer
         }
 
@@ -402,7 +399,7 @@ def _kind_to_settle(
     kind = proposal.needs_evidence
     if kind in ("", "prose"):
         return kind
-    if requirement_id(lane, proposal.requirement) in DOCUMENTATION_REQUIREMENTS:
+    if CATALOG.requirement_id(lane, proposal.requirement) in DOCUMENTATION_REQUIREMENTS:
         return "prose"
     cited = (catalog.get(ref) for ref in proposal.evidence_refs)
     if any(ground.kind in CONDITIONAL_GROUNDS for ground in cited if ground):
@@ -431,7 +428,7 @@ def _stated(fact: CapabilityFact) -> str:
 
 def _entry(unit: str, decision: Decision) -> ApplicabilityEntry:
     """One requirement's decision as the entry a report carries."""
-    why = RATIONALES[unit]
+    why = CATALOG.rows[unit].rationale
     if decision.state == "unknown":
         asked = "; ".join(
             table_entry(CAPABILITIES, key).page_question for key in decision.missing
@@ -611,7 +608,8 @@ def lane_proposals(lane: str) -> type[RequirementProposals]:
     for every job's level.
     """
     keys: list[JsonValue] = [
-        requirement.key for requirement in requirements_for(max(ASVS_LEVELS), lane)
+        requirement.key
+        for requirement in CATALOG.requirements_for(max(ASVS_LEVELS), lane)
     ]
     suffix = lane.replace("-", "_")
     proposal = create_model(
@@ -790,7 +788,7 @@ class AsvsAnalysis(FrameworkAnalysis):
                     else deferred.get(requirement.id, "")
                 ),
             )
-            for requirement in requirements_for(level)
+            for requirement in CATALOG.requirements_for(level)
             if refusal or requirement.id not in ruled
         ]
 
@@ -854,10 +852,10 @@ class AsvsAnalysis(FrameworkAnalysis):
             if not requirement:
                 continue
             # Indexed rather than fetched with a default: `chapter` is a
-            # closed Literal, and this module refuses to import unless it names
+            # closed Literal, and the package does not load unless it names
             # exactly the catalog's lanes, so a miss here is impossible and a
             # branch for one would be unreachable.
-            expected = CHAPTER_NUMBERS[claim.chapter]
+            expected = CATALOG.numbers[claim.chapter]
             if requirement.split(".")[0] != f"V{expected}":
                 issues.append(
                     f"claim {claim.id!r} resolves to {requirement} but its"
@@ -883,7 +881,7 @@ class AsvsAnalysis(FrameworkAnalysis):
         is on the job. So the claim rides, and the level still says what was
         asked for.
         """
-        expected = {req.id for req in requirements_for(self.level)}
+        expected = {req.id for req in CATALOG.requirements_for(self.level)}
         every = self.all_claims()
         named = {requirement_of(claim.id) for claim in every}
         # Appearing and being answered are two facts. A draft the critic sent

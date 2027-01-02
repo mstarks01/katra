@@ -41,8 +41,8 @@ from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import source_limits
 from katra import graph, graph_state
 from katra.binding import NodeBinding
+from katra.frameworks import PACKAGES
 from katra.frameworks.stride.record import (
-    CATEGORY_LETTERS,
     ID_FORMAT,
     STRIDE_CATEGORIES,
     ArchivedThreatProposals,
@@ -137,7 +137,7 @@ def load_replay(case: str) -> Replay:
         extract=emitted(stored_model(CORPUS_DIR / case / "model.json")),
         lanes={lane: json.dumps({"claims": claims}) for lane, claims in lanes.items()},
         draft_ids=tuple(
-            ID_FORMAT.format(prefix=CATEGORY_LETTERS[lane], key=key)
+            ID_FORMAT.format(prefix=PACKAGES["stride"].id_rule.prefix[lane], key=key)
             for lane, claims in lanes.items()
             for key in range(1, len(claims) + 1)
         ),

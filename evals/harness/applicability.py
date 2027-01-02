@@ -11,7 +11,7 @@ The shape of the answer differs too. STRIDE's scorer reports recall against an
 open list, and asks a person about whatever else a run produced, because "the
 corpus did not list it" cannot mean "it is wrong". A finite catalog does not
 change that on its own. A run at level ``L`` rules on
-:func:`~katra.frameworks.asvs.catalog.requirements_for` and nothing
+:meth:`~katra.frameworks.folder.Catalog.requirements_for` and nothing
 else, so every cell of a confusion matrix is *reachable* — but the complement
 of a case's reference set is a set of negatives only when a person read the
 case as complete (``reference_set == "exhaustive"``). On a sampled case an
@@ -75,7 +75,7 @@ from katra.claims import (
     VerdictStatus,
 )
 from katra.correspondence import Occurrence, correspond
-from katra.frameworks.asvs.catalog import requirements_for
+from katra.frameworks.asvs.catalog import CATALOG
 from katra.frameworks.asvs.record import requirement_of
 from katra.sources import CARRIED_EVIDENCE_KINDS
 
@@ -313,7 +313,7 @@ def score_applicability(
     unit.
     """
     level = declared_level(case)
-    universe = {requirement.id for requirement in requirements_for(level)}
+    universe = {requirement.id for requirement in CATALOG.requirements_for(level)}
 
     references = case.requirement_records(APPLICABILITY_FRAMEWORK)
     positives, negatives = split_references(references)

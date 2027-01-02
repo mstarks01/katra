@@ -2710,7 +2710,7 @@ class TestTheStandardsOwnWordsRideOnTheRecord:
         "case_dir", verify_corpus.case_dirs(), ids=lambda path: path.name
     )
     def test_every_record_names_what_it_quotes(self, case_dir):
-        from katra.frameworks.asvs.catalog import requirement_text
+        from katra.frameworks.asvs.catalog import CATALOG
 
         prepared = sittings.prepare(case_dir)
         for framework, part in prepared.part_two_blocks.items():
@@ -2720,7 +2720,9 @@ class TestTheStandardsOwnWordsRideOnTheRecord:
                     if record["identifier"] is None:
                         assert standard is None, f"{framework} quotes no standard"
                         continue
-                    assert standard["text"] == requirement_text(record["identifier"])
+                    assert standard["text"] == CATALOG.requirement_text(
+                        record["identifier"]
+                    )
                     assert standard["text"], f"{record['identifier']} has no text"
                     assert "CC BY-SA" in standard["source"]
                     assert "requirement text" in standard["label"]

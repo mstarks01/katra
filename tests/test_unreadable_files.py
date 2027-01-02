@@ -62,8 +62,6 @@ from katra.early_questions import PriorError, load_prior
 from katra.errors import ConfigError
 from katra.file_reads import read_json, read_json_object
 from katra.framework_config import FrameworkConfigError, load_frameworks
-from katra.frameworks import FrameworkPackageError
-from katra.frameworks.asvs import applicability, catalog, questions
 from tests.test_evals_descendants import archive  # noqa: F401  (fixture)
 from tests.test_evals_run_grounds import case  # noqa: F401  (fixture)
 
@@ -158,16 +156,6 @@ JSON_LOADERS: dict[str, tuple[str, Callable[[Path], Any], type[Exception]]] = {
         lambda at: load_fixtures(at / "cases.json"),
         ValueError,
     ),
-    "requirements": (
-        "requirements.json",
-        lambda at: catalog._load(at / "requirements.json"),
-        FrameworkPackageError,
-    ),
-    "applicability table": (
-        "applicability.json",
-        lambda at: applicability._load(at / "applicability.json"),
-        FrameworkPackageError,
-    ),
     "draft": (
         "ada/01-a-case.json",
         lambda at: sitting.load_draft(at, "ada", "01-a-case"),
@@ -182,13 +170,11 @@ OBJECT_LOADERS = (
     "adversarial case",
     "answer file",
     "applicability fixture",
-    "applicability table",
     "artifact",
     "assertion sweep",
     "call file",
     "manifest of the table",
     "prior",
-    "requirements",
     "rulings of a policy",
     "rulings of the prior",
     "spread",
@@ -505,19 +491,6 @@ def test_a_reading_entry_that_is_not_utf8_is_a_reading_set_error(tmp_path):
 
     with pytest.raises(reading_set.ReadingSetError, match="01-a-photo"):
         reading_set.load_reading(folder, tmp_path)
-
-
-def test_a_missing_requirement_catalog_is_a_package_error(tmp_path):
-    with pytest.raises(FrameworkPackageError, match="x.json: cannot be read"):
-        catalog._load(tmp_path / "x.json")
-
-
-def test_unreadable_question_lines_are_a_package_error(tmp_path, monkeypatch):
-    path = _write(tmp_path, "questions.json", NOT_UTF8)
-    monkeypatch.setattr(questions, "_PATH", path)
-
-    with pytest.raises(FrameworkPackageError, match="questions.json"):
-        questions._load()
 
 
 def test_a_captured_model_nested_too_deep_is_refused():

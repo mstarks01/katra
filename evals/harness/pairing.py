@@ -54,8 +54,9 @@ from katra.claims import (
     FrameworkAnalysis,
     RuledClaim,
 )
-from katra.frameworks.asvs.catalog import Requirement, requirements_for
+from katra.frameworks.asvs.catalog import CATALOG
 from katra.frameworks.asvs.record import requirement_of
+from katra.frameworks.folder import Requirement
 
 #: What the page says about the text it reproduces. Required rather than
 #: optional: the page carries ASVS sentences, so it carries ASVS's terms.
@@ -234,7 +235,7 @@ def _claims_by_requirement(claims: Sequence[RuledClaim]) -> dict[str, RuledClaim
 
 
 def _catalog(level: int) -> dict[str, Requirement]:
-    return {entry.id: entry for entry in requirements_for(level)}
+    return {entry.id: entry for entry in CATALOG.requirements_for(level)}
 
 
 def _deferrals(block: FrameworkAnalysis) -> Mapping[str, str]:

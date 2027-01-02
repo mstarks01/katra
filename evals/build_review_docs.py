@@ -41,7 +41,7 @@ from evals.harness.reference import case_path, read_case_source, read_digest
 from katra.claims import FrameworkName
 from katra.file_writes import replace_file
 from katra.frameworks import PACKAGES
-from katra.frameworks.asvs.catalog import ASVS_VERSION, requirement_text
+from katra.frameworks.asvs.catalog import ASVS_VERSION, CATALOG
 from katra.system_model import control_text, read_control
 
 #: Case 01's sitting document is hand-written and is the template of this
@@ -351,7 +351,7 @@ def _standard(requirement: str) -> dict:
     """
     return {
         "label": f"ASVS {ASVS_VERSION} requirement text",
-        "text": requirement_text(requirement),
+        "text": CATALOG.requirement_text(requirement),
         "source": f"OWASP ASVS {ASVS_VERSION}, CC BY-SA 4.0",
     }
 

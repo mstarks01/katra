@@ -79,8 +79,8 @@ the final part of its user turn: address every lead and every boundary
 crossing, and file a finding that rests on an open fact as a conditional draft.
 A lane leaves out a lead only where the sources settle against it or a claim
 covers it. It also files the threats that no lead names.
-The text is `frameworks/stride/lane_closing.md`, the table that selects it is
-`LANE_CLOSING_DOC` in `katra.frameworks`, and a callback on the lane
+The text is `frameworks/stride/lane_closing.md`, `lane_closing` in
+`frameworks/stride/framework.toml` selects it, and a callback on the lane
 agents adds it. The position matters: the same words inside `output.md` raised
 lane output 18%, where the final user part raised it about 75%
 (`QA-2026-09-26-01-E4`, `-E5`). ASVS closes nothing, because its scope table

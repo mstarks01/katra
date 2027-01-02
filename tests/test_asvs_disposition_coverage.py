@@ -168,7 +168,7 @@ def test_an_exemplar_question_names_the_kind_the_corpus_expects():
     only that axis is compared.
     """
     from katra.frameworks import PACKAGES
-    from katra.frameworks.asvs.catalog import CHAPTER_NUMBERS
+    from katra.frameworks.asvs.catalog import CATALOG
     from tests.test_prompt_lints import exemplar_proposals
 
     expected = {
@@ -189,7 +189,7 @@ def test_an_exemplar_question_names_the_kind_the_corpus_expects():
         for proposal in exemplar_proposals("asvs", lane):
             if proposal.direction != "question":
                 continue
-            requirement_id = f"V{CHAPTER_NUMBERS[lane]}.{proposal.requirement}"
+            requirement_id = f"V{CATALOG.numbers[lane]}.{proposal.requirement}"
             taught = DISPOSITION_FOR_EVIDENCE[proposal.needs_evidence]
             disagreements += [
                 f"{requirement_id}: exemplar teaches {taught}, case {case_id} expects {labelled}"

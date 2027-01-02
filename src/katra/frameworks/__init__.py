@@ -11,13 +11,15 @@ rather than the framework, so it stayed.
 A package is a catalog it does not own plus a profile it does. Every member
 below is profile, which is the tailoring this service applies. No member names a
 catalog. A framework that publishes a machine-readable requirement set carries
-it as its own private data and checks it in its own module, because a contract
-that required one would exclude the frameworks that publish none.
+it in its folder, because a contract that required one would exclude the
+frameworks that publish none.
 
-Registration is a table edit and an import, exactly as it is for the vendor
-registry. There is no entry point, no import by name from config, and no path in
-a config file, because a package writes into a ``strong``-tier prompt. External
-plugin loading is out of scope for this architecture.
+The folder ``frameworks/<name>/`` describes a package as data, and
+:mod:`katra.frameworks.folder` makes the package from it. Registration is a table
+edit and an import, exactly as it is for the vendor registry. There is no entry
+point, no import by name from config, and no path in a config file, because a
+package writes into a ``strong``-tier prompt. External plugin loading is out of
+scope for this architecture.
 
 Three sets must agree. :data:`~katra.claims.FrameworkName` names what
 this repository can spell. :data:`PACKAGES` names what this repository carries.
@@ -28,6 +30,7 @@ runs before an adapter binds and before an instruction composes.
 
 from __future__ import annotations
 
+import filecmp
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -57,6 +60,7 @@ from katra.claims import (
 )
 from katra.errors import ConfigError
 from katra.graph_api import SystemGraph, empty_graph
+from katra.install_paths import DEFAULT_FRAMEWORKS_DIR
 from katra.markdown_loader import (
     MarkdownFormatError,
     MarkdownLoader,
@@ -76,7 +80,6 @@ from katra.readings import KnownElementType
 from katra.sequences import batched
 
 __all__ = [
-    "CONTENT_LICENSE",
     "OUTPUT_DOC",
     "PACKAGES",
     "PRECONDITION_RESULTS",
@@ -162,17 +165,22 @@ SEVERITY_RUBRIC_DOC = "severity_rubric"
 LANE_SKILL_DOC = "skill"
 LANE_EXEMPLARS_DOC = "exemplars"
 
-#: The text each lane of a package reads **last**, as the final part of its
-#: user turn, or ``None`` for a package that closes nothing. A table rather
-#: than a convention, because the answer differs by package and a missing key
-#: raises. STRIDE's asks a lane to address every lead and crossing it is
-#: offered (ADR 0030); placed inside the instruction, before the exemplars, the
-#: same text lost most of its effect (QA-2026-09-26-01-E4). ASVS closes nothing:
-#: its scope table already gives every selected requirement an entry.
-LANE_CLOSING_DOC: Mapping[FrameworkName, str | None] = MappingProxyType(
-    {"stride": "lane_closing", "asvs": None}
-)
+#: The text that each lane of a package reads **last**, as the final part of its user
+#: turn, where :attr:`FrameworkPackage.lane_closing` is true.
+LANE_CLOSING_DOC = "lane_closing"
 
+#: The data files of a framework folder (:mod:`katra.frameworks.folder`). katra reads
+#: them when it loads the package, from the folder of the install.
+DATA_FILES = frozenset(
+    {
+        "framework.toml",
+        "lead_rules/rules.rego",
+        "lead_rules/rules.toml",
+        "catalog.json",
+        "applicability.json",
+        "questions.json",
+    }
+)
 
 #: The most bytes of one Markdown file of a package, and of all of them.
 MAX_DOC_BYTES = 65_536
@@ -319,8 +327,7 @@ class IdRule:
         identifiers, and it never names a catalog. A package that mints its own
         identifiers — STRIDE's ``S-01`` is a lane letter and a counter —
         declares ``None``, because there is nothing for a key to fail to be. A
-        package restating a catalog it did not author answers from that catalog,
-        privately, in its own module.
+        package restating a catalog it did not author answers from that catalog.
 
         The predicate does not raise and does not explain. A false answer drops
         the claim and records a
@@ -434,7 +441,7 @@ class TargetBatches:
 class FrameworkPackage:
     """One security framework as an object the service can run.
 
-    Twenty-one members, plus text under one root by convention.
+    Twenty-three members, plus text under one root by convention.
 
     ``name``
         The closed :data:`~katra.claims.FrameworkName`. A package
@@ -447,8 +454,19 @@ class FrameworkPackage:
         Required and non-empty. A framework identifier with no version is
         uninterpretable one release later, which is why every :class:`Claim`
         carries the pair.
+    ``content_license``
+        The licence of the package's *text*, as an SPDX identifier. A package that
+        reproduces a published catalog inherits the licence of that catalog, and a
+        package whose text is written here carries the licence of this repository.
+        ``tests/test_framework_neutrality.py`` holds ``NOTICE`` to it.
+    ``unit_text_credit``
+        The credit that a page shows under the texts of the package's units, or
+        ``None`` where this repository wrote them or there are none.
     ``lanes``
         Ordered, non-empty, unique slugs. **One lane is one Model Tier call.**
+    ``lane_closing``
+        Whether each lane reads :data:`LANE_CLOSING_DOC` last. A declared answer and
+        not the presence of the file, so a file that is missing stops the start.
     ``rules``
         The deterministic **Candidate** table. Each rule names a lane this
         package declares.
@@ -500,12 +518,6 @@ class FrameworkPackage:
         registry fails every package until each one answers for it. A
         projected predicate reaches each package through the **System
         Model**, so it has no class.
-    ``predicate_readers``
-        For each predicate with no graph field that a candidate rule of this
-        package reads, the ID of that rule. Such a fact reaches a lane only as
-        an evidence row, so this table states what turns it into a lead. The
-        gate refuses a table that names a projected predicate or a rule this
-        package does not declare.
     ``bands``
         The labels of this package's bands, the highest first. A package that
         grades nothing declares one. Each band's order is its position from
@@ -565,7 +577,10 @@ class FrameworkPackage:
     name: FrameworkName
     display_name: str
     version: str
+    content_license: str
+    unit_text_credit: str | None
     lanes: tuple[str, ...]
+    lane_closing: bool
     rules: tuple[Rule, ...]
     candidate_rules_version: int
     record: type[Claim]
@@ -575,7 +590,6 @@ class FrameworkPackage:
     precondition_facts: PreconditionFacts
     knowledge: KnowledgeTables
     predicate_classes: Mapping[str, ReadClass]
-    predicate_readers: Mapping[str, str]
     bands: tuple[str, ...]
     rank: Callable[[Claim], Band]
     units: tuple[Unit, ...]
@@ -835,26 +849,6 @@ def question_kinds_of(package: FrameworkPackage) -> tuple[QuestionKindName, ...]
 
 for _name, _schemas in SCHEMAS.items():
     _schemas.rulings.question_kinds = question_kinds_of(PACKAGES[_name])
-
-
-#: The licence governing each package's *text*, as an SPDX identifier, keyed the
-#: same way and filled in the same edit.
-#:
-#: A package that reproduces a published catalog inherits that catalog's licence,
-#: whatever the repo's own licence says; a package whose text is written here
-#: carries the repo licence. That is a property of the package rather than a fact
-#: about any one framework, so it answers for packages nobody has written yet: an
-#: author who copies requirement sentences out of a standard must say so here,
-#: and ``tests/test_framework_neutrality.py`` fails until the entry exists and
-#: ``NOTICE`` names it.
-#:
-#: This is a table for the reason every other framework table is one. A default
-#: of ``"Apache-2.0"`` would be silently right for STRIDE and silently wrong for
-#: the next package that quotes a standard, and nothing would raise.
-# test-only: the licence of the text of each package, which the licence lints hold
-CONTENT_LICENSE: Mapping[FrameworkName, str] = MappingProxyType(
-    {"asvs": "CC-BY-SA-4.0", "stride": "Apache-2.0"}
-)
 
 
 def block_type_for(name: object) -> type[FrameworkAnalysis] | None:
@@ -1289,7 +1283,7 @@ def _declaration_issues(package: FrameworkPackage) -> list[str]:
 
     issues += _id_format_issues(package)
     issues += _knowledge_issues(package)
-    issues += _predicate_reader_issues(package)
+    issues += _predicate_class_issues(package)
     issues += _schema_issues(package)
     return issues
 
@@ -1424,8 +1418,8 @@ def _knowledge_issues(package: FrameworkPackage) -> list[str]:
     return []
 
 
-def _predicate_reader_issues(package: FrameworkPackage) -> list[str]:
-    """Every predicate with no graph field has a class, and every named rule exists."""
+def _predicate_class_issues(package: FrameworkPackage) -> list[str]:
+    """Every predicate with no graph field has a class."""
     issues: list[str] = []
     classed = set(package.predicate_classes)
     expected = unprojected_predicates()
@@ -1448,20 +1442,6 @@ def _predicate_reader_issues(package: FrameworkPackage) -> list[str]:
         issues.append(
             "predicate_classes gives a value that is not a read class for: "
             + ", ".join(unknown_classes)
-        )
-    if extra := sorted(set(package.predicate_readers) - expected):
-        issues.append(
-            "predicate_readers names predicates that are projected or not"
-            " registered: " + ", ".join(extra)
-        )
-    known = {rule.rule_id for rule in package.rules}
-    unknown = sorted(
-        reader for reader in package.predicate_readers.values() if reader not in known
-    )
-    if unknown:
-        issues.append(
-            "predicate_readers names rules this package does not declare: "
-            + ", ".join(unknown)
         )
     return issues
 
@@ -1535,12 +1515,11 @@ def _disk_issues(
             " nothing, so nothing would read it"
         )
 
-    closing = LANE_CLOSING_DOC.get(package.name)
-    if closing:
-        path = root / f"{closing}.md"
+    if package.lane_closing:
+        path = root / f"{LANE_CLOSING_DOC}.md"
         expected.add(path)
         if not _readable(loader, root, path):
-            issues.append(f"LANE_CLOSING_DOC names {closing}.md, which is not on disk")
+            issues.append(f"the package carries no {LANE_CLOSING_DOC}.md")
 
     for entry in package.knowledge.documents():
         path = root / f"{entry}.md"
@@ -1548,16 +1527,29 @@ def _disk_issues(
         if not _readable(loader, root, path):
             issues.append(f"the knowledge tables name {entry}, which is not on disk")
 
-    # Both directions: unread Markdown under a package root is either a
-    # document nobody selected or a file someone meant to declare, and neither
-    # should ship quietly.
+    # Both directions: an unread file under a package root is either a document
+    # nobody selected or a file someone meant to declare, and neither should ship
+    # quietly. katra reads the data files from the folder of the install, so a
+    # redirected root can hold only the same ones.
+    installed = DEFAULT_FRAMEWORKS_DIR / package.name
+    expected |= {
+        root / name
+        for name in DATA_FILES
+        if (root / name).is_file()
+        and not (root / name).is_symlink()
+        and (installed / name).is_file()
+        and filecmp.cmp(root / name, installed / name, shallow=False)
+    }
     unread = sorted(
-        str(path.relative_to(root))
-        for path in root.rglob("*.md")
-        if path not in expected
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*")
+        if path not in expected and (path.is_symlink() or not path.is_dir())
     )
     if unread:
-        issues.append(f"unread Markdown under the package root: {unread}")
+        issues.append(
+            f"unread files under the package root: {unread}; a data file is the"
+            " same as in the install"
+        )
     return issues
 
 
@@ -1589,10 +1581,14 @@ def _text_issues(name: str, text: str) -> list[str]:
     An issue gives the file and the line, and never the text.
     """
     issues = []
-    for number, line in enumerate(text.split("\n"), 1):
-        if fault := free_text_character_fault(line):
-            issues.append(f"{name!r} line {number} {fault}")
-            break
+    lines = text.split("\n")
+    if free_text_character_fault("".join(lines)):
+        number, fault = next(
+            (number, fault)
+            for number, line in enumerate(lines, 1)
+            if (fault := free_text_character_fault(line))
+        )
+        issues.append(f"{name!r} line {number} {fault}")
     if found := _NOT_A_JSON_OBJECT.search(text):
         number = text.count("\n", 0, found.start()) + 1
         issues.append(

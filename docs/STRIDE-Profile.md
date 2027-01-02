@@ -7,9 +7,9 @@ how severe anything is. Every such decision is this repository's own.
 
 This document is the list of those decisions. It exists because the report's
 disclaimer says "STRIDE threat model", and a reader who knows the published
-method will otherwise assume choices nobody made on their behalf. `STRIDE_VERSION`
-in `src/katra/frameworks/stride/record.py` names the version of what
-is written here, and moves when any of it changes.
+method will otherwise assume choices nobody made on their behalf. The `version`
+in `frameworks/stride/framework.toml` names the version of what is
+written here, and moves when any of it changes.
 
 ## What is the published method
 

@@ -1,7 +1,7 @@
 """Each lane names the predicates whose facts inform its rules (ADR 0117).
 
-A rule names a predicate in one of two ways: its package's
-``predicate_readers`` names the rule that fires on a row of it, or the rule's
+A rule names a predicate in one of two ways: it gives a lead on a row of it
+(``READERS`` of ``tests/test_predicate_readers.py``), or the rule's
 ``informed_by`` names a predicate whose answer bears on the rule's finding.
 The early list ranks a question kind by the second (:func:`reads`).
 """
@@ -20,6 +20,7 @@ from katra.frameworks import (
     unprojected_predicates,
 )
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
+from tests.test_predicate_readers import READERS
 
 #: Each predicate of a part of a question kind.
 PARTS = frozenset(
@@ -54,7 +55,7 @@ def lane_predicates(name: FrameworkName) -> dict[str, set[str]]:
     named: dict[str, set[str]] = {lane: set() for lane in package.lanes}
     for rule in package.rules:
         named[rule.lane] |= rule.informed_by
-    for predicate, reader in package.predicate_readers.items():
+    for predicate, reader in READERS[name].items():
         named[lane_of[reader]].add(predicate)
     return named
 
@@ -73,8 +74,8 @@ def test_a_rule_names_only_registered_predicates(name):
 def test_every_part_informs_a_rule_of_a_package():
     """Each part informs a rule of one or more packages (ADR 0182, rule 8).
 
-    Only ``informed_by`` ranks a kind, so a ``predicate_readers`` rule does
-    not count here."""
+    Only ``informed_by`` ranks a kind, so a rule that only gives a lead
+    on a row does not count here."""
     rules = [rule for package in PACKAGES.values() for rule in package.rules]
     named = set().union(*(rule.informed_by for rule in rules))
     assert sorted(PARTS - named) == []

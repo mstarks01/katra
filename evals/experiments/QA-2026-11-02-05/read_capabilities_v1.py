@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 
 from google.adk.models.lite_llm import _to_litellm_response_format
+from katra.frameworks.asvs.applicability import applicability_for
 
 from katra import model_gate
 from katra.capability_reader import (
@@ -35,7 +36,6 @@ from katra.capability_reader import (
 from katra.charges import reported_charge_of
 from katra.execution import seed_state
 from katra.extraction_gate import after_gate
-from katra.frameworks.asvs.applicability import applicability_for
 from katra.graph_state import STATE_INPUT_TEXT
 from katra.markdown_loader import MarkdownLoader
 from katra.offline import refuse_live_inference

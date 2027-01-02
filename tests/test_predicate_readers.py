@@ -2,10 +2,10 @@
 
 A fact of such a predicate reaches a lane only as an evidence row. Each
 **Framework Package** declares a read class for each one (ADR 0182, rule 3),
-and names the candidate rule that turns a row into a lead where one does. The
+and a candidate rule turns a row into a lead where ``READERS`` names one. The
 parts: the gate refuses a table that does not answer for the registry; the
 classes agree with the code of each package; the derived readers come from the
-classes; a rule that the table names fires on its predicate; and the edges of
+classes; a rule that ``READERS`` names fires on its predicate; and the edges of
 each rule, where a lead that fires on the wrong row means nothing.
 """
 
@@ -175,11 +175,30 @@ def shown_facts(hit):
     return "; ".join([*map(str, hit.facts.values()), *texts])
 
 
+#: The rule of each package that gives a lead on a row of each predicate. The file
+#: ``rules.rego`` of a package holds the same pair, and the tests below fire it.
+READERS: dict[FrameworkName, dict[str, str]] = {
+    "stride": {
+        "mfa-requirement": "spoofing-second-factor-stated-absent",
+        "origin-verification": "spoofing-origin-stated-unverified",
+        "signature-verification": "tampering-signature-stated-unverified",
+        "destination-verification": "information-disclosure-destination-stated-unverified",
+        "credential-sharing": "repudiation-shared-credential",
+        "record-attribution": "repudiation-record-names-intermediary",
+        "content-validation": "tampering-content-stated-unvalidated",
+        "credential-rotation": "spoofing-standing-credential",
+        "credential-expiry": "spoofing-standing-credential",
+        "credential-revocation": "spoofing-standing-credential",
+    },
+    "asvs": {},
+}
+
+
 def named_readers():
     return [
-        pytest.param(package, predicate, reader, id=f"{name}-{predicate}")
-        for name, package in PACKAGES.items()
-        for predicate, reader in package.predicate_readers.items()
+        pytest.param(PACKAGES[name], predicate, reader, id=f"{name}-{predicate}")
+        for name, readers in READERS.items()
+        for predicate, reader in readers.items()
     ]
 
 
@@ -191,56 +210,32 @@ def test_every_package_classes_every_predicate_with_no_graph_field():
         assert set(package.predicate_classes) == unprojected_predicates()
 
 
-def with_tables(*, classes=None, readers=None):
-    """STRIDE with entries of its class and reader tables set or removed.
+def with_classes(**changes):
+    """STRIDE with entries of its class table set or removed.
 
     A key spells a predicate with underscores, and ``None`` removes the entry.
     """
-
-    def changed(table, changes):
-        held = dict(table)
-        for key, value in (changes or {}).items():
-            predicate = key.replace("_", "-")
-            if value is None:
-                del held[predicate]
-            else:
-                held[predicate] = value
-        return MappingProxyType(held)
-
-    return dataclasses.replace(
-        STRIDE,
-        predicate_classes=changed(STRIDE.predicate_classes, classes),
-        predicate_readers=changed(STRIDE.predicate_readers, readers),
-    )
+    held = dict(STRIDE.predicate_classes)
+    for key, value in changes.items():
+        predicate = key.replace("_", "-")
+        if value is None:
+            del held[predicate]
+        else:
+            held[predicate] = value
+    return dataclasses.replace(STRIDE, predicate_classes=MappingProxyType(held))
 
 
 @pytest.mark.parametrize(
     ("package", "message"),
     [
-        (with_tables(classes={"credential_sharing": None}), "omits predicates"),
+        (with_classes(credential_sharing=None), "omits predicates"),
         (
-            with_tables(classes={"transport_encryption": "evidence"}),
+            with_classes(transport_encryption="evidence"),
             "classes predicates that are projected",
         ),
-        (with_tables(classes={"credential_sharing": "read"}), "not a read class"),
-        (
-            with_tables(
-                readers={"transport_encryption": "spoofing-standing-credential"}
-            ),
-            "names predicates that are projected",
-        ),
-        (
-            with_tables(readers={"credential_sharing": "no-such-rule"}),
-            "does not declare",
-        ),
+        (with_classes(credential_sharing="read"), "not a read class"),
     ],
-    ids=[
-        "omitted",
-        "projected-class",
-        "unknown-class",
-        "projected-rule",
-        "unknown-rule",
-    ],
+    ids=["omitted", "projected-class", "unknown-class"],
 )
 def test_the_gate_refuses_a_table_that_does_not_answer(package, message):
     with pytest.raises(FrameworkPackageError) as caught:
@@ -285,13 +280,8 @@ def test_a_predicate_that_a_rule_is_informed_by_is_required(name):
 
 @pytest.mark.parametrize("name", sorted(PACKAGES))
 def test_a_predicate_that_a_rule_reads_is_required(name):
-    package = PACKAGES[name]
-    not_required = sorted(
-        predicate
-        for predicate in package.predicate_readers
-        if package.predicate_classes[predicate] != "required"
-    )
-    assert not_required == []
+    classes = PACKAGES[name].predicate_classes
+    assert {classes[predicate] for predicate in READERS[name]} <= {"required"}
 
 
 # --- The derived readers ---------------------------------------------------------
@@ -688,7 +678,7 @@ class TestAJoinHoldsInOneEnvironment:
     ("predicate", "rule_id"),
     [
         (predicate, rule_id)
-        for predicate, rule_id in STRIDE.predicate_readers.items()
+        for predicate, rule_id in READERS["stride"].items()
         if LEADS[predicate][0] != "credential" and predicate != "mfa-requirement"
     ],
 )

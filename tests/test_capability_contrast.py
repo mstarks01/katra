@@ -27,7 +27,7 @@ from katra.capability_reader import (
     with_stated_capabilities,
 )
 from katra.frameworks import vocabulary
-from katra.frameworks.asvs.applicability import applicability_for
+from katra.frameworks.asvs.catalog import CATALOG
 from katra.jobs import JobRecord, PipelineAwaiting
 from katra.markdown_loader import MarkdownLoader
 from katra.prompts import compose_capabilities_prompt
@@ -109,7 +109,7 @@ def _run(path: Path, reading: dict[str, Any]) -> tuple[SystemModel, SchemaLlm]:
 
 
 def _level_three(model: SystemModel) -> dict[str, str]:
-    decisions = applicability_for(3, model.capability_facts())
+    decisions = CATALOG.applicability_for(3, model.capability_facts())
     return {key: decision.state for key, decision in decisions.items()}
 
 
