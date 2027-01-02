@@ -125,6 +125,9 @@ dev = [
     "pytest>=8",
     "pytest-xdist>=3.8",
     "ruff>=0.16.0",
+    # The uv that CI installs, and the version of the uv image in the Dockerfile.
+    # docs/agents/package-updates.md gives the steps of an update.
+    "uv==0.14.0",
 ]
 # The lite first-run web app's server (#32). A dependency-group, not an extra
 # and not a wheel dependency: `webapp/main.py` is a standalone driver script

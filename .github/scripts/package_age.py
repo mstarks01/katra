@@ -95,7 +95,7 @@ def _python_locked(text: str) -> Iterator[Locked]:
         _only(
             package,
             "name version source sdist wheels metadata resolution-markers"
-            " dependencies optional-dependencies dev-dependencies",
+            " dependencies optional-dependencies dev-dependencies default-groups",
         )
         katra = {"editable": "."}
         _source(package["source"], katra, {"registry": "https://pypi.org/simple"})

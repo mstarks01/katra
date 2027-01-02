@@ -81,6 +81,28 @@ settings file of the lock file:
 Delete the lines of an exception when the release is seven days old, and lock
 again.
 
+## Update uv
+
+`uv.lock` holds the version of uv, in the `dev` group. CI reads the version there:
+each `setup-uv` step of the workflows has `version-file: uv.lock`. So the package
+age check and the dependency audit read uv as they read each other package.
+
+1. Read the release notes of uv for a change that breaks a setting or a command
+   of katra.
+2. Install the new version on your own machine. An older uv can read `uv.lock`,
+   but when it changes the file, it removes each key that it does not know.
+3. Change the version of `uv==` in `pyproject.toml`, and run `uv lock`.
+4. Change the version and the digest of the `ghcr.io/astral-sh/uv` line in the
+   `Dockerfile`. This command checks that Astral built the image, and prints the
+   digest:
+
+   ```sh
+   gh attestation verify oci://ghcr.io/astral-sh/uv:<version> --owner astral-sh \
+     --format json --jq '.[0].verificationResult.statement.subject[0].digest.sha256'
+   ```
+
+   `tests/test_container_image.py` fails where the two versions differ.
+
 ## Wheels only
 
 `no-build` in `pyproject.toml` lets uv install a package only from a wheel, the
@@ -110,7 +132,11 @@ a crate can run a build script.
   and `no-build` apply to them.
 - **An install with pip.** pip does not read `[tool.uv]`.
 - **What is not in a lock file:** the base images, the GitHub Actions, the apt
-  packages, the browser of Playwright, and uv, Node and Rust themselves.
+  packages, the browser of Playwright, and Node and Rust themselves.
+- **The uv program that CI downloads.** `setup-uv` takes the version from
+  `uv.lock`, and not the hash. It compares the download with its own list of
+  hashes, and compares nothing for a version that the list does not hold. The
+  `Dockerfile` pins the image of uv by its digest.
 
 ## Sources
 

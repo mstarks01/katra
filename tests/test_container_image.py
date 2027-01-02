@@ -17,6 +17,7 @@ nothing and copies only the result of the build stages.
 import ast
 import re
 import sys
+import tomllib
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -48,6 +49,16 @@ pytestmark = pytest.mark.lint
 #: has this version.
 NODE_VERSION = (
     (REPO_ROOT / "diagram_reader" / ".node-version").read_text(encoding="utf-8").strip()
+)
+
+#: The uv version of ``uv.lock``, which CI installs too. The build stage of the
+#: Python dependencies copies uv from the image of this version.
+(UV_VERSION,) = (
+    package["version"]
+    for package in tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))[
+        "package"
+    ]
+    if package["name"] == "uv"
 )
 
 #: The one ``RUN`` of the final stage: the user of the app, and the
@@ -137,7 +148,8 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         (
             r"FROM python:3\.13-slim-bookworm@sha256:[0-9a-f]{64} AS python-deps",
             (
-                r"COPY --from=ghcr\.io/astral-sh/uv:[0-9.]+@sha256:[0-9a-f]{64}"
+                rf"COPY --from=ghcr\.io/astral-sh/uv:{re.escape(UV_VERSION)}"
+                r"@sha256:[0-9a-f]{64}"
                 r" /uv /usr/local/bin/uv"
             ),
             (
@@ -601,6 +613,12 @@ def _changed(old: str, new: str) -> str:
             "FROM node:22.11.0-",
             "stage node: layer 1 is not on the list",
             id="a Node version that is not the diagram reader's",
+        ),
+        pytest.param(
+            f"uv:{UV_VERSION}@",
+            "uv:0.11.29@",
+            "stage python-deps: layer 2 is not on the list",
+            id="a uv version that is not the one of uv.lock",
         ),
         pytest.param(
             "--group web",
