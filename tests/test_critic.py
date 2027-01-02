@@ -32,6 +32,9 @@ from katra.graph_api import RecordGraph
 from katra.sources import DEFAULT_DESCRIPTION_LABEL
 from katra.system_model import mentioned_ids
 from tests.factories import (
+    ASVS_BLOCK,
+    ASVS_RULING,
+    CATALOG,
     asvs_claim_id,
     asvs_draft,
     sample_draft,
@@ -1534,8 +1537,6 @@ def test_ruling_view_carries_the_unit_text_a_package_supplies():
         Ground,
         Verdict,
     )
-    from katra.frameworks.asvs.catalog import CATALOG
-    from katra.frameworks.asvs.record import RequirementRuling
 
     (stride_view,) = critic._ruling_view(
         [sample_draft("S-01", "spoofing")],
@@ -1543,7 +1544,7 @@ def test_ruling_view_carries_the_unit_text_a_package_supplies():
         unverified=(),
         graph=RecordGraph.of_projected(valid_model(), None),
     )
-    asvs = RequirementRuling(
+    asvs = ASVS_RULING(
         id="v5.0.0-6.2.1",
         framework="asvs",
         framework_version="5.0.0",
@@ -2008,7 +2009,6 @@ class TestAnEvidenceRejectionOfARuledInUnit:
 def test_the_applied_units_of_a_block_are_the_units_the_rule_rules_in():
     """The replays read ``ruled_in`` back from the block; the graph builds it
     lane by lane from ``ruled_in``. The two must agree (#2358)."""
-    from katra.frameworks.asvs.record import AsvsAnalysis
 
     asvs = PACKAGES["asvs"]
     options = {"level": 3}
@@ -2020,7 +2020,7 @@ def test_the_applied_units_of_a_block_are_the_units_the_rule_rules_in():
             RecordGraph.of_projected(model, None), options, lane
         )
     }
-    block = AsvsAnalysis.model_construct(
+    block = ASVS_BLOCK.model_construct(
         applicability=asvs.record.applicability(
             RecordGraph.of_projected(model, None), options
         )

@@ -44,9 +44,8 @@ from katra.claims import (
     VerdictStatus,
 )
 from katra.frameworks import PACKAGES
-from katra.frameworks.asvs.catalog import CATALOG
-from katra.frameworks.asvs.record import RequirementRuling
-from tests.factories import asvs_claim_id
+from katra.frameworks.requirement import RequirementRuling
+from tests.factories import ASVS_RULING, CATALOG, asvs_claim_id
 
 CASE_ID = "01-payments-checkout"
 
@@ -91,7 +90,7 @@ def ruling(
     composed ID ``v5.0.0-1.2.4`` — so the scorer is exercised through
     ``requirement_of`` rather than against a shape nothing produces.
     """
-    return RequirementRuling(
+    return ASVS_RULING(
         id=asvs_claim_id(requirement),
         framework="asvs",
         framework_version="5.0.0",
@@ -886,14 +885,17 @@ class TestObservingOneRequirement:
 
 def _surfaces(block):
     """The three lookups :func:`observe` takes, built as the scorer builds them."""
-    from katra.frameworks.asvs.record import requirement_of
 
     return (
-        {requirement_of(c.id): c for c in block.claims if requirement_of(c.id)},
         {
-            requirement_of(c.id): c
+            CATALOG.requirement_of(c.id): c
+            for c in block.claims
+            if CATALOG.requirement_of(c.id)
+        },
+        {
+            CATALOG.requirement_of(c.id): c
             for c in block.rejected_claims
-            if requirement_of(c.id)
+            if CATALOG.requirement_of(c.id)
         },
         {entry.unit: entry for entry in block.scope},
     )

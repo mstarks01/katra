@@ -763,34 +763,19 @@ def lane_of(claim: Claim) -> str | None:
 
 # Each import is inside its function, because this module is the contract, and what
 # builds a package imports it.
-def _asvs() -> tuple[FrameworkPackage, FrameworkSchemas]:
-    from katra.frameworks.asvs import ASVS
-    from katra.frameworks.asvs.record import (
-        AsvsAnalysis,
-        RequirementProposals,
-        RequirementRulings,
-        lane_proposals,
-    )
-
-    return ASVS, FrameworkSchemas(
-        proposals=RequirementProposals,
-        rulings=RequirementRulings,
-        block=AsvsAnalysis,
-        key_field="requirement",
-        lane_proposals=lane_proposals,
-    )
-
-
-def _threat(name: FrameworkName) -> tuple[FrameworkPackage, FrameworkSchemas]:
+def _framework(name: FrameworkName) -> tuple[FrameworkPackage, FrameworkSchemas]:
     from katra.frameworks.folder import load_folder
+    from katra.frameworks.requirement import requirement_framework
     from katra.frameworks.threat import threat_framework
 
-    return threat_framework(load_folder(name))
+    kinds = {"requirement": requirement_framework, "threat": threat_framework}
+    folder = load_folder(name)
+    return kinds[folder.file.kind](folder)
 
 
 _REGISTERED: Mapping[FrameworkName, tuple[FrameworkPackage, FrameworkSchemas]] = {
-    "asvs": _asvs(),
-    "stride": _threat("stride"),
+    "asvs": _framework("asvs"),
+    "stride": _framework("stride"),
 }
 
 #: What this repo carries, keyed by the name it is spelled with. A table, and a

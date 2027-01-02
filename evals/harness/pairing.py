@@ -47,6 +47,7 @@ from evals.harness.applicability import (
     declared_level,
     score_applicability,
 )
+from evals.harness.identity import ASVS_CATALOG
 from evals.harness.modes import EvalRunError
 from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import GoldenCase
@@ -54,8 +55,6 @@ from katra.claims import (
     FrameworkAnalysis,
     RuledClaim,
 )
-from katra.frameworks.asvs.catalog import CATALOG
-from katra.frameworks.asvs.record import requirement_of
 from katra.frameworks.folder import Requirement
 
 #: What the page says about the text it reproduces. Required rather than
@@ -228,14 +227,12 @@ def refuse_path_inside_repo(out: Path) -> Path:
 def _claims_by_requirement(claims: Sequence[RuledClaim]) -> dict[str, RuledClaim]:
     """The block's claims keyed by the requirement each rules on."""
     return {
-        requirement: claim
-        for claim in claims
-        if (requirement := requirement_of(claim.id))
+        requirement: claim for claim in claims if (requirement := claim.unit_of(claim))
     }
 
 
 def _catalog(level: int) -> dict[str, Requirement]:
-    return {entry.id: entry for entry in CATALOG.requirements_for(level)}
+    return {entry.id: entry for entry in ASVS_CATALOG.requirements_for(level)}
 
 
 def _deferrals(block: FrameworkAnalysis) -> Mapping[str, str]:

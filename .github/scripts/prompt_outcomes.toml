@@ -163,7 +163,7 @@ check = "a_threat_that_names_only_zones_is_dropped"
 [[outcome]]
 prompt = "frameworks/asvs/critic.md"
 sentence = """A question about one element comes back to you where you name none and the claim affects none or several."""
-modules = ["src/katra/critic.py", "src/katra/frameworks/asvs/record.py"]
+modules = ["src/katra/critic.py", "src/katra/frameworks/requirement.py"]
 check = "an_element_question_that_reaches_no_one_element_comes_back_to_the_critic"
 
 [[outcome]]
@@ -183,7 +183,7 @@ check = "the_band_is_derived_from_the_matrix"
 [[outcome]]
 prompt = "frameworks/asvs/lanes/security-logging-and-error-handling/skill.md"
 sentence = "a gap needs a stated fact"
-modules = ["src/katra/frameworks/asvs/record.py"]
+modules = ["src/katra/frameworks/requirement.py"]
 check = "a_gap_on_absent_elements_alone_is_dropped"
 
 [[outcome]]
@@ -215,7 +215,7 @@ sentence = """Include nothing it does not name: a field this framework's record
 does not carry is refused, and your whole answer is refused with it."""
 modules = [
     "src/katra/critic_round.py",
-    "src/katra/frameworks/{package}/record.py",
+    "src/katra/frameworks/requirement.py",
     "src/katra/frameworks/threat.py",
 ]
 check = "a_field_the_ruling_does_not_carry_refuses_the_whole_answer"
@@ -242,7 +242,7 @@ check = "a_needs_info_threat_reads_low"
 prompt = "frameworks/asvs/output.md"
 sentence = """The service reads the kind as `prose` for a documentation
 requirement and for a question that cites an open fact, whatever you write."""
-modules = ["src/katra/frameworks/asvs/record.py"]
+modules = ["src/katra/frameworks/requirement.py"]
 check = "a_documentation_or_open_fact_question_is_settled_by_prose"
 
 [[outcome]]
@@ -300,15 +300,14 @@ prompts = ["frameworks/*/lanes/*/exemplars.md"]
 reason = "the checks every draft meets after the lanes answer"
 
 [[reader]]
-module = "src/katra/frameworks/{package}/*"
-prompts = [
-    "frameworks/{package}/output.md",
-    "frameworks/{package}/critic.md",
-    "frameworks/{package}/severity_rubric.md",
-    "frameworks/{package}/lane_closing.md",
-    "frameworks/{package}/lanes/*/skill.md",
-]
-reason = "a package's record and bands decide what its own text states"
+module = "src/katra/frameworks/roster.py"
+prompts = ["frameworks/asvs/lanes/*/skill.md"]
+reason = "it writes the roster of each lane skill of a framework with a catalog"
+
+[[reader]]
+module = "src/katra/frameworks/requirement.py"
+prompts = ["frameworks/asvs/lanes/*/skill.md"]
+reason = "the record and the bands of each framework of the kind requirement"
 
 [[reader]]
 module = "src/katra/frameworks/threat.py"

@@ -42,7 +42,6 @@ from katra.frameworks import (
     reads_capabilities,
     vocabulary,
 )
-from katra.frameworks.asvs.catalog import CATALOG
 from katra.graph_api import RecordGraph
 from katra.graph_state import (
     STATE_ASSERTION_CATALOG,
@@ -60,6 +59,7 @@ from katra.question_kinds import QUESTION_KINDS
 from katra.sources import DEFAULT_DESCRIPTION_LABEL
 from katra.system_model import SystemModel, emitted_model
 from tests.factories import (
+    CATALOG,
     CHECKOUT_ROOT,
     DESCRIPTION_TEXT,
     repo_package_loaders,
@@ -123,7 +123,7 @@ THIRD_PACKAGE = f"""
 def _third():
     from dataclasses import replace
 
-    package, schemas = _asvs()
+    package, schemas = _framework("asvs")
 
     class ThirdRecord(package.record):
         @classmethod
@@ -193,7 +193,7 @@ EDITS: tuple[tuple[str, str, str], ...] = (
     ),
     (
         "frameworks/__init__.py",
-        "    return threat_framework(load_folder(name))\n",
+        "    return kinds[folder.file.kind](folder)\n",
         THIRD_PACKAGE,
     ),
 )

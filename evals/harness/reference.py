@@ -59,7 +59,7 @@ from pydantic import (
     model_validator,
 )
 
-from evals.harness.identity import NO_FLOWS, CaseFlows, StrideCategory
+from evals.harness.identity import NO_FLOWS, AsvsChapter, CaseFlows, StrideCategory
 from evals.harness.paths import CORPUS_DIR
 from katra.actions import ActionVerb
 from katra.claims import (
@@ -71,7 +71,6 @@ from katra.claims import (
 from katra.deployment import ConfigPaths
 from katra.file_reads import read_json
 from katra.frameworks import PACKAGES
-from katra.frameworks.asvs.catalog import AsvsChapter
 from katra.frameworks.threat import AttackerPosition, DraftThreat
 from katra.graph_api import RecordGraph, SystemGraph, graph_elements
 from katra.markdown_loader import inside

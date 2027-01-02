@@ -1031,9 +1031,8 @@ def test_each_literal_repo_root_path_of_the_image_code_is_in_the_context():
     context lets in that path or a folder above it.
 
     The test reads only such a literal chain. It does not read a path that
-    the code builds in another way. For example,
-    ``katra.frameworks.asvs.roster`` builds its lanes path from ``__file__``,
-    and writes it only when it runs as a script.
+    the code builds in another way, such as the lanes path of
+    ``katra.frameworks.roster``.
     """
     named = {
         "/".join(re.findall(r'"([^"]+)"', match))
@@ -1068,8 +1067,9 @@ def test_each_default_path_of_the_install_is_in_the_context():
     directory that the app reads at run time, so the context lets in that path
     or a folder above it.
 
-    ``katra.frameworks.asvs.roster`` writes the rosters under
-    ``frameworks/asvs/lanes``, which is under ``DEFAULT_FRAMEWORKS_DIR``.
+    ``katra.frameworks.roster`` writes the rosters under
+    ``frameworks/<name>/lanes`` of the framework that it gets, which is under
+    ``DEFAULT_FRAMEWORKS_DIR``.
     """
     named = {
         name: path.relative_to(REPO_ROOT).as_posix()

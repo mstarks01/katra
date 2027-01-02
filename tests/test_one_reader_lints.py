@@ -854,7 +854,7 @@ def test_a_drafts_direction_has_one_field():
     resolves from it carries a copy with a default, for a report with no such
     field, so each direction that code reads comes from this one field."""
     assert _classes_holding(_states_a_direction) == [
-        ("src/katra/frameworks/asvs/record.py", "RequirementProposal")
+        ("src/katra/frameworks/requirement.py", "RequirementProposal")
     ]
 
 
@@ -983,7 +983,7 @@ CONFIG_DEFAULT_READERS: dict[Site, str] = {
     ("src/katra/frameworks/__init__.py", "_disk_issues"): (
         "the gate compares the data files of the folder in use with the install"
     ),
-    ("src/katra/frameworks/asvs/roster.py", MODULE_OWNER): (
+    ("src/katra/frameworks/roster.py", MODULE_OWNER): (
         "the command writes the lane texts of this repository"
     ),
 }
@@ -4113,16 +4113,21 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
+    "the requirement inside a claim ID": _OneReader(
+        lambda node: (
+            _calls(node, "removeprefix")
+            and any(_is_attribute(arg, "id_prefix") for arg in node.args)
+        ),
+        ("src/katra/frameworks/folder.py", "requirement_of"),
+        {},
+        "",
+    ),
     "a framework's own text of a unit": _OneReader(
         _reads_a_unit_text,
-        ("src/katra/frameworks/asvs/record.py", "text_of_unit"),
+        ("src/katra/frameworks/requirement.py", "text_of_unit"),
         {
             ("src/katra/frameworks/folder.py", "published_text"): (
                 "the catalog's reader of each grain, which text_of_unit calls"
-            ),
-            ("evals/build_review_docs.py", "_standard"): (
-                "the review documents of one package's corpus read that"
-                " package's catalog, and the neutral seam serves a ruling"
             ),
         },
         "",
@@ -4197,12 +4202,10 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "how a published catalog ranks a requirement": _OneReader(
-        lambda node: (
-            _loads(node, "REQUIREMENT_BANDS") or _loads_attribute(node, "by_id")
-        ),
-        ("src/katra/frameworks/asvs/catalog.py", "requirement_band"),
+        lambda node: _loads(node, "BANDS") or _loads_attribute(node, "by_id"),
+        ("src/katra/frameworks/requirement.py", "unit_band"),
         {
-            ("src/katra/frameworks/asvs/__init__.py", MODULE_OWNER): (
+            ("src/katra/frameworks/requirement.py", "requirement_framework"): (
                 "the package declares the labels of its bands"
             ),
             ("src/katra/frameworks/folder.py", "publishes"): (
@@ -4555,9 +4558,9 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "a requirement's decision": _OneReader(
         lambda node: _calls(node, "applicability_for"),
-        ("src/katra/frameworks/asvs/record.py", "applicability"),
+        ("src/katra/frameworks/requirement.py", "applicability"),
         {
-            ("src/katra/frameworks/asvs/record.py", "open_capabilities"): (
+            ("src/katra/frameworks/requirement.py", "open_capabilities"): (
                 "it lists the capabilities whose answer would change a decision,"
                 " and decides no requirement"
             ),

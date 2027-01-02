@@ -32,9 +32,9 @@ from katra.frameworks import (
     readers_of_capabilities,
     readers_of_predicates,
 )
-from katra.frameworks.asvs.record import DraftRequirementRuling
+from katra.frameworks.requirement import DraftRequirementRuling
 from katra.graph_api import SystemGraph, graph_flows
-from tests.factories import carrying, valid_model
+from tests.factories import CATALOG, carrying, valid_model
 
 THIRD = "third"
 SHARED = ("authentication", "oauth")
@@ -45,6 +45,8 @@ OWN = ("cache-service", "administrative-interface")
 class ThirdRecord(DraftRequirementRuling):
     """A record whose units are dense: each capability settles 40 of them, in
     one of three bands."""
+
+    catalog = CATALOG
 
     NEEDS: ClassVar[Mapping[str, CapabilityNeed]] = {
         "authentication": CapabilityNeed(units=40, band=0),

@@ -69,7 +69,7 @@ from katra.evidence import invalid_proposal_marks
 from katra.fan_in import DraftJoinError, FanIn, fan_in
 from katra.file_reads import read_json_object
 from katra.frameworks import PACKAGES, FrameworkPackage, schemas_for
-from katra.frameworks.asvs.record import RequirementProposals
+from katra.frameworks.requirement import RequirementProposals
 from katra.frameworks.threat import ArchivedThreatProposals
 from katra.report import Report
 from katra.sources import source_texts

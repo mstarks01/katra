@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from functools import cached_property, partial
 from pathlib import Path
 from types import MappingProxyType
-from typing import Annotated, Any, Literal, NamedTuple, Self, get_args
+from typing import Annotated, Any, Literal, NamedTuple, Self
 
 from pydantic import (
     AfterValidator,
@@ -41,6 +41,7 @@ from pydantic import (
     Field,
     TypeAdapter,
     ValidationError,
+    create_model,
     model_validator,
 )
 
@@ -87,6 +88,7 @@ __all__ = [
     "Requirement",
     "RequirementLevel",
     "Version",
+    "built",
     "load_folder",
     "packaged",
     "read_part",
@@ -190,10 +192,11 @@ class ElementRow(Closed):
 
 
 class CatalogRow(Closed):
-    """The reviewed bytes of ``catalog.json``, and each requirement that asks for a
-    document."""
+    """The reviewed bytes of ``catalog.json``, what each requirement with an
+    unconditional row applies to, and each requirement that asks for a document."""
 
     sha256: Sha256Hex
+    subject: Annotated[TextLine, Field(max_length=80)]
     documents: frozenset[RequirementId]
 
 
@@ -330,6 +333,9 @@ class Catalog:
     """The catalog of one framework, with a row and a question line for each
     requirement."""
 
+    version: str
+    #: What the standard is for, such as ``every web application or service``.
+    subject: str
     chapters: tuple[Chapter, ...]
     requirements: tuple[Requirement, ...]
     rows: Mapping[str, ApplicabilityRow]
@@ -367,6 +373,23 @@ class Catalog:
     def requirement_id(self, lane: str, key: object) -> str:
         """The ID of the requirement ``key`` of ``lane``, such as ``V1.2.5``."""
         return f"V{self.numbers[lane]}.{key}"
+
+    @property
+    def id_prefix(self) -> str:
+        """The start of each claim ID, as a standard writes its version in a
+        reference: ``v5.0.0-``."""
+        return f"v{self.version}-"
+
+    def requirement_of(self, claim_id: str) -> str:
+        """The requirement inside one claim ID, or ``""``.
+
+        ``v5.0.0-1.2.5`` gives ``V1.2.5``. An ID that does not start with the prefix
+        of this version gives the empty string. The rest of the ID is not checked, so
+        the result can name no requirement of the catalog. This is the one reader of a
+        claim ID of the catalog.
+        """
+        found = claim_id.removeprefix(self.id_prefix)
+        return "" if found == claim_id else f"V{found}"
 
     def publishes(self, lane: str, key: object) -> bool:
         """Whether the catalog holds the requirement ``key`` of ``lane``.
@@ -482,6 +505,8 @@ def _catalog(root: Path, version: str, row: CatalogRow) -> Catalog:
         read_part(root, part, shape) for part, shape in zip(_CATALOG_FILES, shapes)
     )
     catalog = Catalog(
+        version=version,
+        subject=row.subject,
         chapters=data.chapters,
         requirements=data.requirements,
         rows=MappingProxyType({one.id: one for one in rules.requirements}),
@@ -529,6 +554,27 @@ def _catalog(root: Path, version: str, row: CatalogRow) -> Catalog:
     return catalog
 
 
+def built(
+    base: type[BaseModel],
+    *narrowed: type[BaseModel],
+    name: str = "",
+    doc: str | None = None,
+    **fields: Any,
+) -> Any:
+    """``base`` with ``fields`` narrowed, under ``name`` and ``doc`` or its own.
+
+    ``narrowed`` holds each built class that it also inherits. A JSON schema states
+    the name, the docstring and the order of the fields.
+    """
+    return create_model(
+        name or base.__name__,
+        __base__=(*narrowed, base),
+        __module__=base.__module__,
+        __doc__=doc or base.__doc__,
+        **fields,
+    )
+
+
 def packaged(
     folder: Folder,
     *,
@@ -542,8 +588,7 @@ def packaged(
 ) -> FrameworkPackage:
     """The package of ``folder`` for a framework whose claims are ``record``.
 
-    The field ``lane_field`` of the record holds the lane, as a closed set. It must
-    name the lanes of the folder in the same order.
+    The field ``lane_field`` of the record holds the lane.
     """
     name, file, rules, catalog = folder
     prefix = (
@@ -552,12 +597,6 @@ def packaged(
         else {lane: row.prefix for lane, row in file.lanes.items()}
     )
     lanes = tuple(prefix)
-    spelled = get_args(record.model_fields[lane_field].annotation)
-    if spelled != lanes:
-        raise FrameworkPackageError(
-            f"{record.__name__}.{lane_field} names the lanes {spelled}, and the folder"
-            f" of {name} names {lanes}"
-        )
     return FrameworkPackage(
         name=name,
         display_name=file.display_name,

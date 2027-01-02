@@ -589,7 +589,7 @@ by more than one instance, a session backend, and observability.
 | `katra.coverage` | Per-lane accounting: what each agent was offered, and what its drafts cite. |
 | `katra.claims` | The neutral `Claim`, its grounds, the proposal and ruling wrappers, the marks, the severity model and the `FrameworkAnalysis` block. |
 | `katra.report` | The `Report` envelope: the job, the input, the node runs and the blocks. |
-| `katra.frameworks` | The framework-package contract, its registry and its deployment gate. `katra.frameworks.threat` holds the **Finding Kind** `threat` ([ADR 0190](adr/0190-katra-holds-each-finding-kind-and-the-folder-gives-its-values.md)). |
+| `katra.frameworks` | The framework-package contract, its registry and its deployment gate. `katra.frameworks.threat` and `katra.frameworks.requirement` hold the two **Finding Kind**s ([ADR 0190](adr/0190-katra-holds-each-finding-kind-and-the-folder-gives-its-values.md)). |
 | `katra.validation` | The mechanical validity gate. |
 | `katra.fan_in` | One framework's lane batches merged into the drafts its critic reads: evidence resolution, the whole-set checks, and every mark the service records about a draft, behind one call. |
 | `katra.critic` | The mechanical checks around the critic's ruling — the ones no model should be asked to perform — and the view a critic reads. |

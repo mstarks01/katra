@@ -389,7 +389,7 @@ the code read such a pair as one finding:
   are equal and their mechanisms are not distinct, and it reads no place. A
   **Report** holds no such pair: the fan-in keeps one draft for each claim ID
   (`fan_in.drop_duplicate_ids`), and the claim ID of a catalog Claim names its
-  unit (`requirement_of`).
+  unit (`Catalog.requirement_of`).
 
 ## What this buys, in reviewer minutes
 

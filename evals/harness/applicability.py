@@ -47,7 +47,7 @@ from evals.harness.critic_yield import (
     has_verdict,
     no_verdict_line,
 )
-from evals.harness.identity import CaseFlows, channels, endpoint_form
+from evals.harness.identity import ASVS_CATALOG, CaseFlows, channels, endpoint_form
 from evals.harness.ledger import JOINING
 from evals.harness.rates import (
     Rate,
@@ -75,8 +75,6 @@ from katra.claims import (
     VerdictStatus,
 )
 from katra.correspondence import Occurrence, correspond
-from katra.frameworks.asvs.catalog import CATALOG
-from katra.frameworks.asvs.record import requirement_of
 from katra.sources import CARRIED_EVIDENCE_KINDS
 
 if TYPE_CHECKING:
@@ -292,7 +290,7 @@ def applied_requirements(claims: Sequence[RuledClaim]) -> tuple[set[str], set[st
     applied: set[str] = set()
     rejected: set[str] = set()
     for claim in claims:
-        requirement = requirement_of(claim.id)
+        requirement = claim.unit_of(claim)
         if not requirement or not claim.rules_on_unit():
             continue
         target = applied if claim.verdict.status in APPLIES else rejected
@@ -313,7 +311,7 @@ def score_applicability(
     unit.
     """
     level = declared_level(case)
-    universe = {requirement.id for requirement in CATALOG.requirements_for(level)}
+    universe = {requirement.id for requirement in ASVS_CATALOG.requirements_for(level)}
 
     references = case.requirement_records(APPLICABILITY_FRAMEWORK)
     positives, negatives = split_references(references)
@@ -393,7 +391,7 @@ def _correspondence(
         for claim in block.all_claims()
         if claim.verdict.status in APPLIES
         and claim.rules_on_unit()
-        and (unit := requirement_of(claim.id))
+        and (unit := claim.unit_of(claim))
     ]
     groups = correspond(
         (
@@ -771,14 +769,12 @@ def score_dispositions(
     """
     references = case.requirement_records(APPLICABILITY_FRAMEWORK)
     applied_by_id = {
-        requirement_of(claim.id): claim
-        for claim in block.claims
-        if requirement_of(claim.id)
+        claim.unit_of(claim): claim for claim in block.claims if claim.unit_of(claim)
     }
     rejected_by_id = {
-        requirement_of(claim.id): claim
+        claim.unit_of(claim): claim
         for claim in block.rejected_claims
-        if requirement_of(claim.id) and claim.rules_on_unit()
+        if claim.unit_of(claim) and claim.rules_on_unit()
     }
     scope_by_unit = {entry.unit: entry for entry in block.scope}
 
@@ -1235,9 +1231,7 @@ def score_yield(
 
 def _requirements(claims: Sequence[RuledClaim]) -> set[str]:
     """Every standard identifier in a claim list, parseable ones only."""
-    return {
-        requirement for claim in claims if (requirement := requirement_of(claim.id))
-    }
+    return {requirement for claim in claims if (requirement := claim.unit_of(claim))}
 
 
 def aggregate_yield(yields: Sequence[ApplicabilityYield]) -> Mapping[str, Any]:

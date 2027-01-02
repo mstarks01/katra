@@ -32,12 +32,13 @@ from katra.fan_in import (
     snap_drafts,
 )
 from katra.frameworks import PACKAGES, agent_writes_key, schemas_for
-from katra.frameworks.asvs.record import RequirementProposal, requirement_of
+from katra.frameworks.requirement import RequirementProposal
 from katra.frameworks.threat import MAX_SEQUENCE, DraftThreat
 from katra.graph_api import RecordGraph
 from katra.model_size import MAX_ELEMENTS
 from katra.sources import CARRIED_EVIDENCE_KINDS, DEFAULT_DESCRIPTION_LABEL
 from tests.factories import (
+    CATALOG,
     REPORTING_JOB,
     SCRIPTED_FRAMEWORKS,
     sample_draft,
@@ -1457,7 +1458,7 @@ class TestFanIn:
             stored, PACKAGES["asvs"], RecordGraph.of_projected(model, None), sources={}
         )
 
-        requirements = [requirement_of(draft.id) for draft in merged.drafts]
+        requirements = [CATALOG.requirement_of(draft.id) for draft in merged.drafts]
         assert requirements == ["V1.2.4"]
 
     def test_a_lane_with_no_batch_contributes_nothing(self, model):

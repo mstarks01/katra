@@ -56,7 +56,7 @@ exists before the analysis to rank by. **A capability question is ranked by
 band too**, because it names the units it could settle before any run: the
 package's `open_capabilities` hook returns, for each unknown capability, its
 count and the band of the most important unit (`CapabilityNeed`), and ASVS
-reads a requirement's band with `requirement_band`, the reader `rank` uses.
+reads a requirement's band with `unit_band`, the reader `rank` uses.
 The questions are ordered by band, then count, and a parent's band and count
 are never below its child's, so a parent still comes first. A capability
 question in the highest band also passes the floor where the job's questions

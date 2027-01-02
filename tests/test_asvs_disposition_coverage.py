@@ -32,7 +32,8 @@ from evals.harness.reference import (
     ReferenceRequirement,
     load_corpus,
 )
-from katra.frameworks.asvs.record import NeededEvidence
+from katra.frameworks.requirement import NeededEvidence
+from tests.factories import CATALOG
 
 #: How many ASVS reference records each case carries, all of which must carry a
 #: disposition. Spelled per case for the reason ``CLAIMS_PER_CASE`` is.
@@ -168,7 +169,6 @@ def test_an_exemplar_question_names_the_kind_the_corpus_expects():
     only that axis is compared.
     """
     from katra.frameworks import PACKAGES
-    from katra.frameworks.asvs.catalog import CATALOG
     from tests.test_prompt_lints import exemplar_proposals
 
     expected = {

@@ -18,7 +18,7 @@ from katra.candidates import CandidateSet
 from katra.claims import QuoteCandidate
 from katra.fan_in import fan_in
 from katra.frameworks import PACKAGES, schemas_for
-from katra.frameworks.asvs.record import RequirementProposal
+from katra.frameworks.requirement import RequirementProposal
 from katra.graph_api import RecordGraph
 from katra.report import Report
 from katra.target_batches import joined_proposals

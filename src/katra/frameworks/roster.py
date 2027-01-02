@@ -1,4 +1,7 @@
-"""The chapter roster inside a lane skill, composed from the catalog.
+"""The chapter roster inside a lane skill, composed from the catalog of a folder.
+
+Run ``python -m katra.frameworks.roster <framework>`` after an edit of the
+``catalog.json`` of that framework.
 
 The roster is derived text that lives in a hand-written file. Each lane skill
 states every requirement of its chapter — the identifier, the level and the
@@ -16,12 +19,14 @@ of it is derivable, and all of it is judgement.
 
 from __future__ import annotations
 
+import argparse
 from collections import Counter
 from pathlib import Path
 
+from katra.claims import FRAMEWORK_NAMES
 from katra.file_writes import replace_file
 from katra.frameworks import LANE_SKILL_DOC
-from katra.frameworks.asvs.catalog import CATALOG
+from katra.frameworks.folder import Catalog, load_folder
 from katra.install_paths import DEFAULT_FRAMEWORKS_DIR
 
 __all__ = ["ROSTER_HEADING", "replace_roster", "roster_block", "write_rosters"]
@@ -42,7 +47,7 @@ _PREAMBLE = (
 )
 
 
-def roster_block(lane: str) -> str:
+def roster_block(catalog: Catalog, lane: str) -> str:
     """One chapter's roster, from the heading to the last requirement line.
 
     Sections appear in catalog order, which is the standard's own, and a
@@ -50,7 +55,7 @@ def roster_block(lane: str) -> str:
     paraphrase: what the agent rules against has to be what the standard
     published, and the only way to be sure of that is to copy it whole.
     """
-    requirements = [entry for entry in CATALOG.requirements if entry.lane == lane]
+    requirements = [entry for entry in catalog.requirements if entry.lane == lane]
     levels = Counter(entry.level for entry in requirements)
     sections = list(
         dict.fromkeys((entry.section, entry.section_name) for entry in requirements)
@@ -106,13 +111,13 @@ def replace_roster(skill: str, block: str) -> str:
     return skill[:start] + block + "\n" + skill[end + 1 :]
 
 
-def write_rosters(lanes_dir: Path) -> list[str]:
+def write_rosters(catalog: Catalog, lanes_dir: Path) -> list[str]:
     """Rewrite every chapter's roster in place. Returns the lanes that changed."""
     changed: list[str] = []
-    for chapter in CATALOG.chapters:
+    for chapter in catalog.chapters:
         path = lanes_dir / chapter.lane / f"{LANE_SKILL_DOC}.md"
         before = path.read_text(encoding="utf-8")
-        after = replace_roster(before, roster_block(chapter.lane))
+        after = replace_roster(before, roster_block(catalog, chapter.lane))
         if after != before:
             replace_file(path, after.encode("utf-8"))
             changed.append(chapter.lane)
@@ -120,6 +125,11 @@ def write_rosters(lanes_dir: Path) -> list[str]:
 
 
 if __name__ == "__main__":
-    root = DEFAULT_FRAMEWORKS_DIR / "asvs" / "lanes"
-    written = write_rosters(root)
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("framework", choices=sorted(FRAMEWORK_NAMES))
+    name = parser.parse_args().framework
+    held = load_folder(name).catalog
+    if held is None:
+        parser.error(f"the folder of {name} has no catalog")
+    written = write_rosters(held, DEFAULT_FRAMEWORKS_DIR / name / "lanes")
     print(f"rewrote {len(written)} roster(s): {', '.join(written) or 'none'}")

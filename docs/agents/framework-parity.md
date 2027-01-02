@@ -268,13 +268,13 @@ Eight mechanical instances, each for a narrow question:
   has a `must-find` record somewhere in the corpus.
 - **`test_a_package_module_asks_for_the_texts_the_package_declares` in
   `tests/test_five_class_read.py`** — the prompt-read table
-  `.github/scripts/prompt_outcomes.toml` pairs a package's module directory
-  with its texts through a `{package}` placeholder. The test fills the
-  placeholder for every package in `PACKAGES` and compares the result with the
-  texts the package declares: its output contract, its critic part, its
+  `.github/scripts/prompt_outcomes.toml` has a row for the module of each
+  **Finding Kind**, and the row names the texts of the frameworks of that kind.
+  For every package in `PACKAGES`, the test compares the texts that the table
+  asks for with the texts the package declares: its output contract, its critic part, its
   severity rubric where its record grades, its lane closing where it declares
-  one, and each lane's skill. A package that lands later is paired with no
-  table edit.
+  one, and each lane's skill. A new framework adds its texts to the row of its
+  kind, and the test fails until it does.
 
 Everything else in this document is a rule for the PR body, because the general
 form is not mechanically checkable: no test can tell that a *number* was computed

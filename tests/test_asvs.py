@@ -27,6 +27,7 @@ from pydantic import ValidationError
 
 from evals.critic_review.loading import corpus_model
 from evals.harness.bundle import stored_model
+from evals.harness.identity import AsvsChapter
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra.analysis import (
     WHOLE_WORD,
@@ -58,16 +59,13 @@ from katra.frameworks import (
     schemas_for,
     selectable_without_options,
 )
-from katra.frameworks.asvs.catalog import ASVS_VERSION, CATALOG, AsvsChapter, AsvsLevel
-from katra.frameworks.asvs.record import (
-    AsvsAnalysis,
-    AsvsOptions,
-    DraftRequirementRuling,
+from katra.frameworks.folder import RequirementLevel
+from katra.frameworks.requirement import (
+    RequirementAnalysis,
     RequirementProposal,
     RequirementRuling,
-    requirement_of,
 )
-from katra.frameworks.asvs.roster import replace_roster, roster_block
+from katra.frameworks.roster import replace_roster, roster_block
 from katra.graph_api import RecordGraph, graph_text
 from katra.markdown_loader import MarkdownLoader, split_sections
 from katra.rego_rules import RuleFile
@@ -80,6 +78,10 @@ from katra.skills import lane_skill_doc
 from katra.sources import SourceLimits
 from katra.system_model import CapabilityStatement, Process
 from tests.factories import (
+    ASVS_BLOCK,
+    ASVS_DRAFT,
+    ASVS_RULING,
+    CATALOG,
     StubPipelineRunner,
     asvs_claim_id,
     asvs_draft,
@@ -128,12 +130,12 @@ def test_the_record_grades_nothing_so_no_rubric_ships():
 
 def test_the_options_carry_a_required_level_and_no_default():
     """A job that omits the level rejects; nothing invents one."""
-    assert AsvsOptions.model_fields["level"].is_required()
+    assert ASVS.options.model_fields["level"].is_required()
     with pytest.raises(ValidationError):
-        AsvsOptions.model_validate({})
+        ASVS.options.model_validate({})
     with pytest.raises(ValidationError):
-        AsvsOptions.model_validate({"level": 4})
-    assert AsvsOptions.model_validate({"level": 2}).level == 2
+        ASVS.options.model_validate({"level": 4})
+    assert ASVS.options.model_validate({"level": 2}).level == 2
 
 
 def test_an_unattended_caller_cannot_select_a_framework_that_needs_an_option():
@@ -176,7 +178,7 @@ def test_every_rule_names_a_lane_this_package_declares():
 
 
 def test_the_catalog_is_the_published_standard():
-    assert ASVS.version == ASVS_VERSION == "5.0.0"
+    assert ASVS.version == CATALOG.version == "5.0.0"
     assert len(CATALOG.requirements) == 345
     assert len(CATALOG.chapters) == 17
     assert len(CATALOG.requirements_for(1)) == 70
@@ -220,10 +222,10 @@ def test_each_lane_skill_carries_the_roster_the_catalog_composes(lane):
     """
     skill = package_loader.load(lane_skill_doc(lane))
 
-    assert roster_block(lane) in skill, (
+    assert roster_block(CATALOG, lane) in skill, (
         f"{lane}/skill.md's roster is not what the catalog composes. Do not"
         " edit it by hand — run"
-        " `python -m katra.frameworks.asvs.roster`."
+        " `python -m katra.frameworks.roster asvs`."
     )
 
 
@@ -241,7 +243,7 @@ def test_regenerating_a_skill_would_change_nothing(lane):
     path = ASVS_ROOT / "lanes" / lane / "skill.md"
     skill = path.read_text(encoding="utf-8")
 
-    assert replace_roster(skill, roster_block(lane)) == skill
+    assert replace_roster(skill, roster_block(CATALOG, lane)) == skill
 
 
 @pytest.mark.parametrize("lane", ASVS.lanes)
@@ -316,9 +318,9 @@ def test_no_claim_id_of_another_asvs_release_resolves():
     this build's version, so a 4.x citation and a future 5.x one both fail to
     resolve rather than being read as this release's.
     """
-    assert requirement_of("v5.0.0-6.2.1") == "V6.2.1"
+    assert CATALOG.requirement_of("v5.0.0-6.2.1") == "V6.2.1"
     for foreign in ("v4.0.3-2.1.1", "v5.1.0-6.2.1", "V6.2.1", "6.2.1", ""):
-        assert requirement_of(foreign) == "", foreign
+        assert CATALOG.requirement_of(foreign) == "", foreign
 
 
 CORPUS_DOCUMENTS = [
@@ -509,8 +511,8 @@ def test_the_claim_id_is_the_standards_own_version_safe_reference():
     """``v5.0.0-1.2.5``, composed from the lane and the agent's key alone."""
     assert ASVS.compose_id("encoding-and-sanitization", "2.5") == "v5.0.0-1.2.5"
     assert ASVS.compose_id("webrtc", "1.1") == "v5.0.0-17.1.1"
-    assert requirement_of("v5.0.0-1.2.5") == "V1.2.5"
-    assert requirement_of("S-01") == ""
+    assert CATALOG.requirement_of("v5.0.0-1.2.5") == "V1.2.5"
+    assert CATALOG.requirement_of("S-01") == ""
 
 
 def test_the_agent_supplies_a_key_and_never_a_chapter():
@@ -837,7 +839,7 @@ def sample_asvs_claim(
     claim_id: str = "v5.0.0-6.2.1", chapter: AsvsChapter = "authentication"
 ) -> RequirementRuling:
     """One ruled ASVS claim against valid_model(), in the shape the graph builds."""
-    return RequirementRuling(
+    return ASVS_RULING(
         id=claim_id,
         framework="asvs",
         framework_version=ASVS.version,
@@ -856,23 +858,23 @@ def sample_asvs_claim(
 
 
 def _block(
-    level: AsvsLevel,
+    level: RequirementLevel,
     claims: Sequence[RequirementRuling] = (),
     refusal: ScopeRefusal | None = None,
-) -> AsvsAnalysis:
+) -> RequirementAnalysis:
     """One ASVS block, built the way ``assemble`` builds it.
 
     ``scope`` and ``summary`` come from the block type's own hooks rather than
     from a literal, so a test cannot assert against a shape the graph would not
     produce.
     """
-    return AsvsAnalysis(
+    return ASVS_BLOCK(
         framework="asvs",
         framework_version=ASVS.version,
         disclaimer=(ASVS_ROOT / "disclaimer.md").read_text(encoding="utf-8").strip(),
         level=level,
         claims=list(claims),
-        scope=AsvsAnalysis.scope_entries(
+        scope=ASVS_BLOCK.scope_entries(
             lanes=ASVS.lanes,
             claims=claims,
             options={"level": level},
@@ -881,7 +883,7 @@ def _block(
             ruled_out={},
             ruled_in={},
         ),
-        summary=AsvsAnalysis.summarize(claims, []),
+        summary=ASVS_BLOCK.summarize(claims, []),
     )
 
 
@@ -979,7 +981,7 @@ def test_the_block_survives_the_report_round_trip_as_its_own_type():
     restored = Report.model_validate(payload)
     (_, block) = restored.analyses
 
-    assert isinstance(block, AsvsAnalysis)
+    assert isinstance(block, RequirementAnalysis)
     assert block.level == 1
     assert (
         Report.model_validate(restored.model_dump(mode="json")).analyses[1].level == 1
@@ -1052,8 +1054,6 @@ class TestAJobDefersWhatItsInputCannotSettle:
         )
 
     def test_each_documentation_requirement_sits_in_a_documentation_section(self):
-        from katra.frameworks.asvs.catalog import CATALOG
-
         sections = {req.id: req.section_name for req in CATALOG.requirements}
         in_sections = {req for req, name in sections.items() if "Documentation" in name}
 
@@ -1179,7 +1179,7 @@ class TestAJobDefersWhatItsInputCannotSettle:
         assert deferred == {}
 
     def test_a_deferred_requirement_reaches_scope_with_its_reason(self):
-        entries = AsvsAnalysis.scope_entries(
+        entries = ASVS_BLOCK.scope_entries(
             lanes=list(ASVS.lanes),
             claims=[],
             options={"level": 1},
@@ -1198,7 +1198,7 @@ class TestAJobDefersWhatItsInputCannotSettle:
 
     def test_a_refused_precondition_still_wins(self):
         """A lane that never ran cannot have deferred anything."""
-        entries = AsvsAnalysis.scope_entries(
+        entries = ASVS_BLOCK.scope_entries(
             lanes=list(ASVS.lanes),
             claims=[],
             options={"level": 1},
@@ -1240,9 +1240,8 @@ class TestScopeEntryNamesWhatWouldSettleIt:
         """The rule applied it and no lane filed: a gap in the output, not an
         open question, and the entry's reason says which."""
         from katra.claims import RULED_IN_UNRAISED_REASON
-        from katra.frameworks.asvs.record import AsvsAnalysis
 
-        entries = AsvsAnalysis.scope_entries(
+        entries = ASVS_BLOCK.scope_entries(
             lanes=["authentication"],
             claims=[],
             options={"level": 1},
@@ -1323,7 +1322,7 @@ class TestThisPackageCarriesNoActionVerb:
     def test_the_claim_side_moves_with_the_proposal(self):
         """A proposal that validates must resolve into a claim that validates."""
         with pytest.raises(ValidationError):
-            DraftRequirementRuling(
+            ASVS_DRAFT(
                 id="v5.0.0-1.2.1",
                 framework="asvs",
                 framework_version=ASVS.version,
@@ -1343,7 +1342,7 @@ class TestThisPackageCarriesNoActionVerb:
 
 def test_the_unit_of_a_draft_is_its_requirement():
     """The fan-in refuses a draft on a ruled-out unit through this hook (#443)."""
-    assert DraftRequirementRuling.unit_of(asvs_draft()) == "V6.2.1"
+    assert ASVS_DRAFT.unit_of(asvs_draft()) == "V6.2.1"
 
 
 class TestNothingIsRuledOutByVocabulary:
@@ -1372,7 +1371,7 @@ class TestNothingIsRuledOutByVocabulary:
             model = stored_model(case_dir / "model.json")
             for lane in ASVS.lanes:
                 assert (
-                    DraftRequirementRuling.ruled_out(
+                    ASVS_DRAFT.ruled_out(
                         RecordGraph.of_projected(model, None),
                         {"level": entry["options"]["level"]},
                         lane,
@@ -1386,7 +1385,7 @@ class TestNothingIsRuledOutByVocabulary:
         worded = base.model_copy(deep=True)
         worded.processes[0].description = "The service uses no OAuth at all."
         assert (
-            DraftRequirementRuling.ruled_out(
+            ASVS_DRAFT.ruled_out(
                 RecordGraph.of_projected(worded, None), {"level": 1}, "oauth-and-oidc"
             )
             == {}
@@ -1405,7 +1404,7 @@ class TestNothingIsRuledOutByVocabulary:
                 ]
             }
         )
-        ruled = DraftRequirementRuling.ruled_out(
+        ruled = ASVS_DRAFT.ruled_out(
             RecordGraph.of_projected(stated, None), {"level": 1}, "oauth-and-oidc"
         )
         assert sorted(ruled) == [f"V10.4.{n}" for n in range(1, 6)]
@@ -1414,7 +1413,7 @@ class TestNothingIsRuledOutByVocabulary:
             in ruled["V10.4.1"]
         )
         assert (
-            DraftRequirementRuling.ruled_out(
+            ASVS_DRAFT.ruled_out(
                 RecordGraph.of_projected(stated, None), {"level": 1}, "webrtc"
             )
             == {}
@@ -1502,9 +1501,8 @@ class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
             Ground,
             Verdict,
         )
-        from katra.frameworks.asvs.record import RequirementRuling
 
-        return RequirementRuling(
+        return ASVS_RULING(
             id=asvs_claim_id(requirement),
             framework="asvs",
             framework_version="5.0.0",
@@ -1517,7 +1515,7 @@ class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
         )
 
     def test_an_evidence_rejection_covers_its_requirement(self):
-        entries = AsvsAnalysis.scope_entries(
+        entries = ASVS_BLOCK.scope_entries(
             lanes=list(ASVS.lanes),
             claims=[self._rejected("V1.2.4", "evidence")],
             options={"level": 1},
@@ -1530,7 +1528,7 @@ class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
 
     @pytest.mark.parametrize("cause", ["reasoning", "lane", "duplicate"])
     def test_a_rejection_that_does_not_rule_leaves_it_not_raised(self, cause):
-        entries = AsvsAnalysis.scope_entries(
+        entries = ASVS_BLOCK.scope_entries(
             lanes=list(ASVS.lanes),
             claims=[self._rejected("V1.2.4", cause)],
             options={"level": 1},
@@ -1545,7 +1543,7 @@ class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
     def test_the_coverage_check_agrees_with_the_scope_builder(self):
         """The two readers of *is this requirement ruled* cannot disagree."""
         rejected = self._rejected("V1.2.4", "lane")
-        entries = AsvsAnalysis.scope_entries(
+        entries = ASVS_BLOCK.scope_entries(
             lanes=list(ASVS.lanes),
             claims=[rejected],
             options={"level": 1},
@@ -1554,7 +1552,7 @@ class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
             ruled_out={},
             ruled_in={},
         )
-        block = AsvsAnalysis(
+        block = ASVS_BLOCK(
             framework="asvs",
             framework_version="5.0.0",
             disclaimer="d",
@@ -1562,7 +1560,7 @@ class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
             rejected_claims=[rejected],
             scope=entries,
             level=1,
-            summary=AsvsAnalysis.summarize([], [rejected]),
+            summary=ASVS_BLOCK.summarize([], [rejected]),
         )
         assert not [
             issue for issue in block.block_issues(set()) if "appear in" in issue
@@ -1585,7 +1583,7 @@ class TestABlockWrittenBeforeTheCauseWasReadStillLoads:
         )
         # Built with the evidence cause covering the requirement, so no entry
         # lists it.
-        entries = AsvsAnalysis.scope_entries(
+        entries = ASVS_BLOCK.scope_entries(
             lanes=list(ASVS.lanes),
             claims=[as_evidence],
             options={"level": 1},
@@ -1595,7 +1593,7 @@ class TestABlockWrittenBeforeTheCauseWasReadStillLoads:
             ruled_in={},
         )
         assert "V1.2.4" not in {entry.unit for entry in entries}
-        block = AsvsAnalysis(
+        block = ASVS_BLOCK(
             framework="asvs",
             framework_version="5.0.0",
             disclaimer="d",
@@ -1603,7 +1601,7 @@ class TestABlockWrittenBeforeTheCauseWasReadStillLoads:
             rejected_claims=[rejected],
             scope=entries,
             level=1,
-            summary=AsvsAnalysis.summarize([], [rejected]),
+            summary=ASVS_BLOCK.summarize([], [rejected]),
         )
         assert not [
             issue for issue in block.block_issues(set()) if "appear in" in issue
@@ -1620,7 +1618,7 @@ class TestTheScopeLineNamesTheUnitsAtTheLevel:
             requirement.id
             for requirement in CATALOG.requirements_for(1, "authentication")
         )
-        assert all(requirement_of(asvs_claim_id(u)) == u for u in units)
+        assert all(CATALOG.requirement_of(asvs_claim_id(u)) == u for u in units)
 
     def test_a_higher_level_lists_more_and_never_fewer(self):
         one = set(ASVS.record.units_for({"level": 1}, "session-management"))
@@ -1711,7 +1709,7 @@ class TestAnUndecidedPreconditionIsItsOwnScopeState:
     """#659: the refusal reaches the scope as its own state, never as not-applicable."""
 
     def test_every_requirement_reads_undecidable_with_the_reason(self):
-        entries = AsvsAnalysis.scope_entries(
+        entries = ASVS_BLOCK.scope_entries(
             lanes=list(ASVS.lanes),
             claims=[],
             options={"level": 1},
@@ -1770,21 +1768,15 @@ class TestTheCriticGetsTheRequirementsOwnWords:
     exploited."""
 
     def test_the_record_hands_over_the_catalog_text(self):
-        from katra.frameworks.asvs.catalog import CATALOG
-
         draft = sample_asvs_claim("v5.0.0-6.2.1", "authentication")
 
         assert ASVS.record.unit_text(draft) == CATALOG.requirement_text("V6.2.1")
         assert CATALOG.requirement_text("V6.2.1").startswith("Verify that")
 
     def test_an_unknown_identifier_hands_over_nothing(self):
-        from katra.frameworks.asvs.catalog import CATALOG
-
         assert CATALOG.requirement_text("V6.99.99") == ""
 
     def test_every_published_requirement_has_text(self):
-        from katra.frameworks.asvs.catalog import CATALOG
-
         assert all(
             CATALOG.requirement_text(req.id) for req in CATALOG.requirements_for(3)
         )
@@ -1868,7 +1860,7 @@ class TestADraftStatesItsDirection:
     def test_the_one_field_names_each_direction_and_each_kind(self):
         from typing import get_args
 
-        from katra.frameworks.asvs.record import (
+        from katra.frameworks.requirement import (
             DirectionAndKind,
             DraftDirection,
             NeededEvidence,
@@ -1920,10 +1912,10 @@ class TestADraftStatesItsDirection:
         assert view["direction"] == "excluded"
 
     def test_a_claim_read_back_from_an_older_report_carries_no_direction(self):
-        draft = DraftRequirementRuling(
+        draft = ASVS_DRAFT(
             id="v5.0.0-6.2.1",
             framework="asvs",
-            framework_version=ASVS_VERSION,
+            framework_version=ASVS.version,
             chapter="authentication",
             title="t",
             description="d",
@@ -2007,9 +1999,7 @@ class TestEachLaneAsksForItsOwnUnits:
     """#2370: a lane picks a requirement of its chapter rather than composing one."""
 
     def _requirement_enum(self, lane):
-        from katra.frameworks.asvs.record import lane_proposals
-
-        schema = lane_proposals(lane).model_json_schema()
+        schema = SCHEMAS["asvs"].lane_proposals(lane).model_json_schema()
         [proposal] = [
             definition
             for name, definition in schema["$defs"].items()
@@ -2027,8 +2017,6 @@ class TestEachLaneAsksForItsOwnUnits:
         assert all(knows(lane, key) for key in keys)
 
     def test_the_enums_together_hold_every_published_requirement(self):
-        from katra.frameworks.asvs.catalog import CATALOG
-
         offered = {
             (lane, key)
             for lane in PACKAGES["asvs"].lanes
@@ -2052,8 +2040,6 @@ class TestEachLaneAsksForItsOwnUnits:
         )
 
     def test_a_lane_s_emission_reads_back_as_the_shared_shape(self):
-        from katra.frameworks.asvs.record import lane_proposals
-
         lane = "authentication"
         emitted = {
             "claims": [
@@ -2066,15 +2052,13 @@ class TestEachLaneAsksForItsOwnUnits:
                 }
             ]
         }
-        batch = lane_proposals(lane).model_validate(emitted)
+        batch = SCHEMAS["asvs"].lane_proposals(lane).model_validate(emitted)
 
         again = schemas_for("asvs").proposals.model_validate(batch.model_dump())
 
         assert [proposal.requirement for proposal in again.claims] == ["2.1"]
 
     def test_a_key_outside_the_enum_still_validates_for_the_fan_in_to_mark(self):
-        from katra.frameworks.asvs.record import lane_proposals
-
         emitted = {
             "claims": [
                 {
@@ -2087,6 +2071,6 @@ class TestEachLaneAsksForItsOwnUnits:
             ]
         }
 
-        batch = lane_proposals("authentication").model_validate(emitted)
+        batch = SCHEMAS["asvs"].lane_proposals("authentication").model_validate(emitted)
 
         assert [proposal.requirement for proposal in batch.claims] == ["99.9"]
