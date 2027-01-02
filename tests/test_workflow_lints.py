@@ -1087,24 +1087,38 @@ def test_an_advisory_check_reads_each_tracked_lock_file(
     assert re.findall(r"^== (.+)$", result.stdout, re.MULTILINE) == sorted(locks)
 
 
-def _misnamed_packages(lock: str) -> list[str]:
+#: The plain form of an entry's path, which ends in the package name, of its
+#: version and of its integrity hash in a ``package-lock.json``. npm normalises
+#: an address, so a version such as ``2.0.0/../b-1.0.0`` or ``1%2E0.0`` names the
+#: archive of another version.
+_NPM_NAME = r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*"
+_NPM_PATH = re.compile(rf"(?:node_modules/{_NPM_NAME}/)*node_modules/({_NPM_NAME})")
+_NPM_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?")
+_NPM_INTEGRITY = re.compile(r"sha512-[A-Za-z0-9+/]{86}==")
+
+
+def _unpinned_packages(lock: str) -> list[str]:
     """Each entry of the ``package-lock.json`` text ``lock`` that does not come
     from the archive of its own name and version in the npm registry, pinned by
     its sha512."""
-    misnamed = []
+    unpinned = []
     for path, entry in json.loads(lock)["packages"].items():
-        name = path.rpartition("node_modules/")[2]
-        archive = f"{name.rpartition('/')[2]}-{entry.get('version')}.tgz"
-        honest = (
-            entry.get("name", name) == name
+        plain = _NPM_PATH.fullmatch(path)
+        name = plain[1] if plain else ""
+        version = entry.get("version") or ""
+        archive = f"{name.rpartition('/')[2]}-{version}.tgz"
+        pinned = (
+            plain
+            and _NPM_VERSION.fullmatch(version)
+            and _NPM_INTEGRITY.fullmatch(entry.get("integrity") or "")
+            and entry.get("name", name) == name
             and entry.get("resolved")
             == f"https://registry.npmjs.org/{name}/-/{archive}"
-            and entry.get("integrity", "").startswith("sha512-")
         )
         # The entry with no path is the project itself.
-        if path and not honest:
-            misnamed.append(path)
-    return misnamed
+        if path and not pinned:
+            unpinned.append(path)
+    return unpinned
 
 
 def test_each_locked_npm_package_comes_from_its_own_registry_archive():
@@ -1118,18 +1132,18 @@ def test_each_locked_npm_package_comes_from_its_own_registry_archive():
 
     assert locks, "the repository holds no package-lock.json; the lint is vacuous"
     for path in locks:
-        assert not _misnamed_packages(path.read_text(encoding="utf-8")), path
+        assert not _unpinned_packages(path.read_text(encoding="utf-8")), path
 
 
 _HONEST_ENTRY = {
     "version": "1.2.0",
     "resolved": "https://registry.npmjs.org/@a/b/-/b-1.2.0.tgz",
-    "integrity": "sha512-x",
+    "integrity": f"sha512-{'A' * 86}==",
 }
 
 
 @pytest.mark.parametrize(
-    ("change", "path", "misnamed"),
+    ("change", "path", "unpinned"),
     [
         ({}, "node_modules/@a/b", False),
         ({}, "node_modules/c/node_modules/@a/b", False),
@@ -1137,12 +1151,37 @@ _HONEST_ENTRY = {
         ({"version": None}, "node_modules/@a/b", True),
         ({"name": "left-pad"}, "node_modules/@a/b", True),
         ({}, "node_modules/alias", True),
+        ({}, "node_modules/@node_modules/@a/b", True),
+        ({}, "node_modules/x/../node_modules/@a/b", True),
+        ({}, "xnode_modules/@a/b", True),
         ({"resolved": "https://example.com/b-1.2.0.tgz"}, "node_modules/@a/b", True),
         ({"resolved": None}, "node_modules/@a/b", True),
         ({"integrity": "sha1-x"}, "node_modules/@a/b", True),
+        ({"integrity": "sha512-"}, "node_modules/@a/b", True),
         ({"link": True, "resolved": "b"}, "node_modules/@a/b", True),
     ],
 )
-def test_a_lock_entry_that_names_another_archive_is_refused(change, path, misnamed):
+def test_a_lock_entry_that_names_another_archive_is_refused(change, path, unpinned):
     lock = json.dumps({"packages": {"": {}, path: _HONEST_ENTRY | change}})
-    assert bool(_misnamed_packages(lock)) is misnamed
+    assert bool(_unpinned_packages(lock)) is unpinned
+
+
+@pytest.mark.parametrize(
+    "version", ["1.2.8/../b-1.2.0", "1.2.0.tgz#", "1.2%2E0", "1.2.0?", "latest"]
+)
+def test_a_lock_entry_with_no_plain_version_is_refused(version):
+    """An address that npm normalises to another archive is refused, also where
+    it holds the version that the entry states."""
+    resolved = f"https://registry.npmjs.org/@a/b/-/b-{version}.tgz"
+    entry = _HONEST_ENTRY | {"version": version, "resolved": resolved}
+    lock = json.dumps({"packages": {"node_modules/@a/b": entry}})
+    assert _unpinned_packages(lock) == ["node_modules/@a/b"]
+
+
+def test_a_path_that_npm_reads_as_a_scoped_name_is_refused():
+    """npm reads ``node_modules/@node_modules/b`` as the package
+    ``@node_modules/b``, so the archive of ``b`` is not its own."""
+    entry = _HONEST_ENTRY | {"resolved": "https://registry.npmjs.org/b/-/b-1.2.0.tgz"}
+    packages = {"node_modules/b": entry, "node_modules/@node_modules/b": entry}
+    lock = json.dumps({"packages": packages})
+    assert _unpinned_packages(lock) == ["node_modules/@node_modules/b"]
