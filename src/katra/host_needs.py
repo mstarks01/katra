@@ -1,8 +1,8 @@
-"""What image upload and the diagram reader need of the host, and the fix of
-each need that the host does not meet (ADRs 0122, 0165, 0167).
+"""What the rule engine, image upload and the diagram reader need of the host,
+and the fix of each need that the host does not meet (ADRs 0122, 0165, 0167, 0187).
 
-:func:`image_needs` and :func:`diagram_needs` give the unmet needs. The
-start log, the Files page and the analysis form show the text of
+:func:`build_needs`, :func:`image_needs` and :func:`diagram_needs` give the unmet
+needs. The start log, the Files page and the analysis form show the text of
 :func:`fix_list`, so each names every unmet need with its fix.
 
 Each check is quick and makes no network call. A check that runs a program
@@ -21,14 +21,15 @@ from functools import cache
 from typing import Literal, get_args
 
 from katra import sandbox, sandbox_runner
+from katra.cargo_build import rustup_installed
 from katra.diagrams import NODE_FLOOR, node_meets_floor, reader_limits
-from katra.images import rustup_installed
 
 __all__ = [
     "CHECK_TIMEOUT_SECONDS",
     "DECODER_BUILD_NEEDS",
     "FIXES",
     "Need",
+    "build_needs",
     "diagram_needs",
     "fix_list",
     "image_needs",
@@ -38,10 +39,10 @@ __all__ = [
     "start_warning",
 ]
 
-#: A need of the host: rustup's cargo, a C linker for the build of the image
-#: decoder, Node and npm for the diagram reader, a kernel that accepts the
-#: limits of :mod:`katra.sandbox`, and a network connection for a first build
-#: or install. The order is the order of :func:`fix_list`.
+#: A need of the host: rustup's cargo, a C linker for the build of the rule engine
+#: and of the image decoder, Node and npm for the diagram reader, a kernel that
+#: accepts the limits of :mod:`katra.sandbox`, and a network connection for a
+#: first build or install. The order is the order of :func:`fix_list`.
 Need = Literal["rustup", "linker", "node", "npm", "kernel", "network"]
 
 #: The needs of a build of the image decoder, which :func:`image_needs`
@@ -60,8 +61,8 @@ FIXES: Mapping[Need, str] = {
         " not from a package of the Linux distribution."
     ),
     "linker": (
-        'No C linker ("cc") is installed, and Rust needs one to build the image'
-        ' decoder. On Debian or Ubuntu, run "sudo apt install build-essential".'
+        'No C linker ("cc") is installed, and Rust needs one to build the'
+        ' programs of the app. On Debian or Ubuntu, run "sudo apt install build-essential".'
     ),
     "node": (
         f"Node {NODE_FLOOR} or newer is not installed. Install it with nvm"
@@ -152,20 +153,28 @@ def _unmet(checks: Iterable[tuple[Need, bool]]) -> tuple[Need, ...]:
     return tuple(need for need, met in checks if not met)
 
 
-def image_needs(*, decoder_built: bool, build_output: str) -> tuple[Need, ...]:
-    """The unmet needs of image upload. A decoder that is not built needs
-    rustup, a C linker and, where ``build_output`` shows a network fault, a
-    network connection. Each decoder needs the kernel of the sandbox."""
-    builds: tuple[tuple[Need, bool], ...] = (
-        ()
-        if decoder_built
-        else (
+def build_needs(*, built: bool, build_output: str) -> tuple[Need, ...]:
+    """The unmet needs of the build of a Rust program. A program that is not
+    built needs rustup, a C linker and, where ``build_output`` shows a network
+    fault, a network connection."""
+    if built:
+        return ()
+    return _unmet(
+        (
             ("rustup", rustup_installed()),
             ("linker", shutil.which("cc") is not None),
             ("network", not shows_network_fault(build_output)),
         )
     )
-    return _unmet((*builds, ("kernel", kernel_accepts_limits("image-decoder"))))
+
+
+def image_needs(*, decoder_built: bool, build_output: str) -> tuple[Need, ...]:
+    """The unmet needs of image upload: those of the build of the decoder, and
+    the kernel of the sandbox."""
+    return (
+        *build_needs(built=decoder_built, build_output=build_output),
+        *_unmet((("kernel", kernel_accepts_limits("image-decoder")),)),
+    )
 
 
 def diagram_needs(install_output: str) -> tuple[Need, ...]:
@@ -191,17 +200,13 @@ def fix_list(needs: Iterable[Need]) -> str:
     return f"Do each fix, then start the app again: {items}"
 
 
-def start_warning(
-    *, images: tuple[Need, ...], diagrams: tuple[Need, ...]
-) -> str | None:
-    """The one start warning that names each unmet need of image upload and
-    of the diagram reader, or ``None`` where each need is met."""
-    off = [
-        name
-        for name, needs in (("image upload", images), ("the diagram reader", diagrams))
-        if needs
-    ]
+def start_warning(unmet: Mapping[str, tuple[Need, ...]]) -> str | None:
+    """The one start warning that names each part of ``unmet`` that has an unmet
+    need, with the fix of each need, or ``None`` where each need is met."""
+    off = [name for name, needs in unmet.items() if needs]
     if not off:
         return None
     verb = "are" if len(off) > 1 else "is"
-    return f"{' and '.join(off)} {verb} off. {fix_list((*images, *diagrams))}"
+    named = " and ".join(filter(None, (", ".join(off[:-1]), off[-1])))
+    needs = [need for held in unmet.values() for need in held]
+    return f"{named} {verb} off. {fix_list(needs)}"

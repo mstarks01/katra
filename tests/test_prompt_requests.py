@@ -52,9 +52,9 @@ def test_a_file_is_held_by_the_requests_that_carry_its_text(requests):
     lanes = {node for node in map(_key, sent) if node.startswith("stride/analyze_")}
 
     assert set(holders(REPO_ROOT / closing, sent)) == lanes
-    assert set(holders(REPO_ROOT / "src/katra/frameworks/stride/rules.py", sent)) >= {
-        "stride/analyze_stride_tampering"
-    }
+    assert set(
+        holders(REPO_ROOT / "src/katra/frameworks/stride/lead_rules/rules.toml", sent)
+    ) >= {"stride/analyze_stride_tampering"}
     assert not holders(REPO_ROOT / "frameworks/stride/disclaimer.md", sent)
 
 

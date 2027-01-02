@@ -44,6 +44,7 @@ from katra.links import (
     link_questions,
     with_link_answers,
 )
+from katra.model_size import MAX_ELEMENTS
 from katra.prompts import render_predicates
 from katra.question_kinds import QUESTION_KINDS
 from katra.sources import Source
@@ -702,4 +703,4 @@ class TestTheWorkOverManyPlaces:
 
             return self.conflict_reads(monkeypatch, work)
 
-        assert reads(MAX_HELD_FACTS) == reads(1)
+        assert reads(MAX_ELEMENTS) == reads(1)

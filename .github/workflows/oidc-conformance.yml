@@ -17,6 +17,7 @@ on:
   push:
     branches: [main]
     paths:
+      - rule_engine/**
       - src/katra/**
       - webapp/**
       - tests/__init__.py
@@ -57,6 +58,7 @@ on:
       - .github/workflows/oidc-conformance.yml
   pull_request:
     paths:
+      - rule_engine/**
       - src/katra/**
       - webapp/**
       - tests/__init__.py
@@ -156,6 +158,12 @@ jobs:
       # uv.lock, not whatever the index offers today.
       - name: Install dependencies
         run: uv sync --locked --group web
+
+      # Each STRIDE rule runs in the rule engine, a static Rust program
+      # (ADR 0187). The build takes the locked crates and gives cargo none of
+      # the other variables of the job.
+      - name: Build the rule engine
+        run: uv run --group web python -m katra.build_rule_engine
 
       # Each step on the runner reaches the suite by its host name, and the
       # name belongs to a third party's DNS zone. The pin keeps it on the

@@ -4526,6 +4526,10 @@ ONE_READERS: dict[str, _OneReader] = {
             ("src/katra/early_questions.py", "_early_questions"): (
                 "it passes each rule's informed_by to reads, and tests no part"
             ),
+            ("src/katra/rego_rules.py", "load_rules"): (
+                "it copies the informed_by of a data file into the Rule, and tests"
+                " no part"
+            ),
         },
         "",
     ),

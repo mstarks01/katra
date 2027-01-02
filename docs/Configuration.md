@@ -1423,7 +1423,8 @@ Set the service so that one instance runs at all times:
   image decoder run under a seccomp filter that the app puts on itself
   (ADR 0165, `katra.sandbox`). Where the kernel refuses the filter, the
   launcher exits with `FAULT_EXIT`, the service refuses each job with a
-  diagram Source, and each image read fails. The first generation runs on
+  diagram Source, and each image read fails. The rule engine then runs with no
+  sandbox, and the service logs one warning at its start (ADR 0187). The first generation runs on
   gVisor, which emulates most but not all system calls. No test shows that
   gVisor applies a filter that the app puts on itself. The second generation
   is a microVM with full Linux.

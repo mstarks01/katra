@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import threading
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -37,6 +38,7 @@ from katra.execution import (
     _NodeFinish,
     seed_state,
 )
+from katra.frameworks import PACKAGES
 from katra.frameworks.stride.record import STRIDE_CATEGORIES, DraftThreat
 from katra.owner_slots import OwnerSlots
 from katra.report import InputRef, Job, Report
@@ -535,6 +537,27 @@ class TestARefusedFramework:
         assert CRITIC in visited
         assert [claim.id for claim in block.claims] == ["S-01"]
         assert block.scope == []
+
+
+def test_a_question_of_a_rule_folder_is_no_template(monkeypatch):
+    """A question reaches a lane as a value, so a placeholder in it stays text."""
+    stride = PACKAGES["stride"]
+    rules = tuple(
+        replace(rule, question="Does {input_text} show {system_model}?")
+        for rule in stride.rules
+    )
+    carrying(monkeypatch, replace(stride, rules=rules))
+    pipeline, models = scripted_pipeline(happy_replies())
+
+    drive(pipeline)
+
+    asked = "\n".join(
+        text
+        for name, model in models.items()
+        if name.startswith("analyze_")
+        for text in model.seen
+    )
+    assert "Does {input_text} show {system_model}?" in asked
 
 
 def test_extract_only_entry_stamps_just_the_one_node():

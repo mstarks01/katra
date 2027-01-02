@@ -16,7 +16,6 @@ import importlib
 import importlib.util
 import inspect
 import tomllib
-from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import get_args, get_type_hints
@@ -34,17 +33,14 @@ from tests.record_boundary_plugin import (
     ADAPTER,
     ADAPTER_SITES,
     BOUNDARY,
-    EACH_SCOPE_SITES,
     FACT,
     GRAPHS,
     HARNESS_MODULES,
     HARNESS_READERS,
-    JOIN_SITES,
     RECORD_CLASSES,
     SCOPED_CLASSES,
     UNSCOPED_MEMBERS,
     WRITERS,
-    lookups,
     outside_boundary,
 )
 from tests.source_tree import (
@@ -58,7 +54,6 @@ from tests.source_tree import (
     source_file,
 )
 from tests.test_import_lints import _importers
-from tests.test_rule_joins import JOINS
 
 pytestmark = pytest.mark.lint
 
@@ -228,57 +223,27 @@ def rows(facts: SettledFacts) -> int:
     "src/katra/frameworks/stride/rules.py": """\
 from collections.abc import Iterator
 
-from katra.graph_api import Observation, SettledFacts, SystemGraph
+from katra.graph_api import Observation, SystemGraph
 from katra.scopes import ScopedStep, join_scopes
 
 
-def _stated_on_flow(graph: SystemGraph) -> list[str]:
-    return [row.value for row in graph.facts("a").settled.each_scope()]
+def stated_on_flow(graph: SystemGraph) -> list[str]:
+    return [row.value for row in graph.facts("a").settled.each_scope()]  # scope
 
 
-def _record_names_intermediary(graph: SystemGraph) -> object:
-    login = graph.facts("a").settled.each_scope()  # scope
-    token = graph.facts("b").settled.each_scope()  # scope
-    return login and token
+def joins(graph: SystemGraph) -> object:
+    for token, held in graph.facts("a").settled.by_value().items():  # scope
+        yield join_scopes(held).supported  # scope
 
 
-def _identifications(graph: SystemGraph) -> Iterator[SettledFacts]:
-    yield graph.facts("a").settled
-
-
-def _presents_a_credential(graph: SystemGraph) -> object:
-    def joins(*identified: SettledFacts) -> object:
-        for token, held in graph.facts("a").settled.by_value().items():
-            yield join_scopes(*identified, held, graph.facts(token).settled).supported
-
-    return [joins(each) for each in _identifications(graph)]
-
-
-def _principal_absences(graph: SystemGraph) -> bool:
-    login = graph.facts("a")  # scope
-    token = graph.facts("b")  # scope
-    return bool(login and token)
-
-
-def _second_factor_stated_absent(graph: SystemGraph) -> object:
-    held = graph.facts("a").settled
-    step = ScopedStep()
-    return held.each_scope(), step._facts, held._observations  # scope
+def private_name() -> object:
+    return ScopedStep()._facts  # scope
 
 
 def truth_values(graph: SystemGraph) -> bool:
     login = graph.facts("a")  # scope
     token = graph.facts("b")  # scope
     return bool(login and token)
-
-
-def shared_keys(graph: SystemGraph) -> object:
-    first = graph.facts("a").settled.by_value()  # scope
-    return first.keys() & graph.facts("b").settled.by_value().keys()  # scope
-
-
-def two_joins(graph: SystemGraph) -> bool:
-    return all(join_scopes(each).evidence for each in _identifications(graph))  # scope
 
 
 def same_scope(one: Observation, other: Observation) -> bool:
@@ -299,15 +264,15 @@ def one_scope(graph: SystemGraph) -> list[str]:
     return [row.value for row in graph.group("a").observations]
 
 
-STATED = _stated_on_flow
+STATED = stated_on_flow
 """,
     "src/katra/frameworks/stride/helper.py": """\
-from katra.frameworks.stride.rules import _identifications
+from katra.frameworks.stride.rules import stated_on_flow
 from katra.graph_api import SystemGraph
 
 
-def _stated_on_flow(graph: SystemGraph) -> object:
-    return [each for each in _identifications(graph)]  # scope
+def helper(graph: SystemGraph) -> object:
+    return [stated_on_flow(graph), graph.facts("a")]  # scope
 """,
     "src/katra/jobs.py": """\
 from katra.system_model import SystemModel
@@ -499,10 +464,8 @@ def test_the_plugin_refuses_exactly_the_faults(fixture_tree: Path) -> None:
 
     In a **Framework Package**, these fail: a read of the scope of a fact, the
     facts of every scope from another member of the graph, a private name of a
-    step, ``each_scope`` outside its table, the truth values and the shared keys
-    of two lookups, the evidence of two joins, and a listed site with one lookup
-    more than its table gives. A listed join, a site of ``each_scope`` with one
-    lookup, the rows of one scope, and a module outside the packages pass."""
+    step, ``each_scope``, a lookup in every scope, and a join. The rows of one
+    scope and a module outside the packages pass."""
     assert _run(fixture_tree) == _faults()
 
 
@@ -582,34 +545,6 @@ def test_the_scope_rules_name_real_classes_and_members() -> None:
     assert {"facts", *UNSCOPED_MEMBERS} <= set(dir(graph_api.SystemGraph))
     assert {"scope", "scope_key"} <= get_type_hints(graph_api.Observation).keys()
     assert "each_scope" in dir(graph_api.SettledFacts)
-
-
-def test_each_scope_site_holds_the_lookups_of_its_table() -> None:
-    """``mypy`` compares the counts at each lookup, so it does not see an entry
-    whose definition has none or does not exist."""
-    allowed = {**JOIN_SITES, **dict.fromkeys(EACH_SCOPE_SITES, 1)}
-    found = {}
-    for site in allowed:
-        module, _, name = site.rpartition(".")
-        found[site] = lookups(_top_level(module)[name])
-
-    assert found == allowed
-    assert not JOIN_SITES.keys() & EACH_SCOPE_SITES.keys()
-    assert all(EACH_SCOPE_SITES.values())
-
-
-def test_each_join_has_its_chains_in_the_table() -> None:
-    """Each site calls ``join_scopes`` at most once, and ``JOINS`` holds the
-    chains of each call, so a new join fails until it has a row."""
-    calls: Counter[str] = Counter()
-    for site in JOIN_SITES:
-        module, _, name = site.rpartition(".")
-        calls[site] = sum(
-            "join_scopes" in (getattr(node, "id", None), getattr(node, "attr", None))
-            for node in ast.walk(_top_level(module)[name])
-        )
-
-    assert +calls == Counter(JOINS.keys())
 
 
 #: The model classes that a field of a record holds, at each depth, and that

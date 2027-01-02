@@ -298,6 +298,29 @@ jobs:
           cargo fetch --locked
           cargo build --release --locked
 
+      # Each STRIDE rule runs in the rule engine, a static Rust program
+      # (ADR 0187). The build takes the locked crates and gives cargo none of
+      # the other variables of the job. The fetch gets the crates of each
+      # platform for the licence lint.
+      - name: Build the rule engine
+        run: |
+          cargo fetch --locked --manifest-path rule_engine/Cargo.toml
+          uv run python -m katra.build_rule_engine
+
+      # The Rego checker reads the rules against the schema of their input
+      # (tests/test_rego_check.py). It is a pinned release binary, and its
+      # SHA-256 is the one that the release publishes. No other program runs it.
+      - name: Install the Rego checker
+        env:
+          OPA_VERSION: 1.23.3
+          OPA_SHA256: eb9f15fa31dcef64b0becae753dbd3e27ec6fe7641748614d4ea7903af50bd1c
+        run: |
+          curl -fsSL -o opa \
+            "https://github.com/open-policy-agent/opa/releases/download/v${OPA_VERSION}/opa_linux_amd64_static"
+          echo "${OPA_SHA256}  opa" | sha256sum -c -
+          install -D -t "$HOME/.local/bin" opa
+          rm opa
+
       # Playwright installs Chromium's system libraries with apt, and a slow
       # Ubuntu mirror can hold that download for many minutes. The job keeps
       # the downloaded .deb files in the Actions cache, keyed by the runner
@@ -389,6 +412,7 @@ jobs:
       - name: Test suite
         env:
           REQUIRE_BROWSER: "1"
+          REQUIRE_OPA: "1"
           SELECTED: ${{ needs.scope.outputs.short == 'true' && 'lint' || '' }}
           KATRA_TEST_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
           KATRA_TEST_SHARD_IDS: ${{ runner.temp }}/suite-part-${{ matrix.part }}.json
@@ -507,6 +531,12 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --locked
+
+      # Each STRIDE rule runs in the rule engine, a static Rust program
+      # (ADR 0187). The build takes the locked crates and gives cargo none of
+      # the other variables of the job.
+      - name: Build the rule engine
+        run: uv run python -m katra.build_rule_engine
 
       # A service container starts before a step can make a certificate. So
       # this step makes a CA and a certificate for `localhost`, copies them

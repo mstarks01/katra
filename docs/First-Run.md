@@ -23,7 +23,7 @@ install fails, the app logs a warning that names the command to run.
 
 The app reads diagram images with a small Rust program in `image_decoder/`.
 At each start where Rust is installed, the app builds it with
-`cargo build --release --locked`. Cargo builds only what changed, so this is
+`cargo rustc --release --locked`. Cargo builds only what changed, so this is
 quick where the program is up to date. The first build installs the Rust
 release that `image_decoder/rust-toolchain.toml` pins, so it needs rustup and a
 network connection, and it can take some minutes. A distribution's `cargo`
@@ -33,7 +33,14 @@ Where the build fails and no program is built, the app starts with image upload
 off. Where a program is built and a new build fails, the app runs the program it
 has and logs why.
 
-At its start, the app checks what the diagram reader and the image program
+The app runs the STRIDE rules with a second Rust program, the rule engine in
+`rule_engine/` (ADR 0187). The app builds it in the same way at each start, and
+it needs the same rustup and `cc`. Each analysis needs the rule engine. Where it
+is not built, the app starts, and a page names the fault in place of the
+analysis form. For the `/v1` service and the eval harness, build it with `uv run
+python -m katra.build_rule_engine`.
+
+At its start, the app checks what the diagram reader and the two Rust programs
 need: rustup's cargo, `cc`, Node 22.13 or newer with npm, and a kernel that
 accepts the limits of the sandbox. Each program has its own limits, so a
 Landlock fault stops the diagram reader and leaves image upload on. Where one
@@ -55,7 +62,7 @@ wsl --set-version <distro> 2
 
 In the Ubuntu distribution, install these items before the first start:
 
-1. A C compiler and linker, which Rust uses to build the image program:
+1. A C compiler and linker, which Rust uses to build its programs:
    `sudo apt install build-essential`.
 2. Rust from [rustup](https://rustup.rs), not the `cargo` package of Ubuntu.
 3. Node 22.13 or newer, from [nvm](https://github.com/nvm-sh/nvm)
@@ -67,8 +74,8 @@ The first start needs a network connection, because it downloads the Rust
 release, the crates and the reader's packages.
 
 Docker Desktop with the WSL 2 backend runs the [container](#run-the-app-in-a-container)
-with nothing to set up: the image holds Node, the diagram reader and the image
-program, so `docker compose up --build` needs no other install.
+with nothing to set up: the image holds Node, the diagram reader and the two
+Rust programs, so `docker compose up --build` needs no other install.
 
 ## 2. Select models and provide credentials
 
@@ -543,6 +550,9 @@ the `seccomp` system call, which the default seccomp profile of Docker and
 `RuntimeDefault` of Kubernetes allow. The Kubernetes pod below sets
 `RuntimeDefault`. Do not give the container a seccomp profile that refuses the
 call: the app then refuses each job with a diagram Source.
+
+The rule engine runs under a stricter filter, which refuses each open of a file.
+It is a static program with no environment (ADR 0187).
 
 Where the kernel of the host has Landlock, the reader also runs under a
 Landlock rule set. Then the kernel lets the reader read only its bundle, Node

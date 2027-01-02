@@ -1,15 +1,17 @@
-"""The build of the image decoder at the start of the app (ADR 0167)."""
+"""The build of the Rust programs at the start of the app (ADRs 0167, 0187)."""
 
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 import subprocess
 
 import pytest
 
-from katra import images, install_paths
-from katra.images import NO_CARGO, BuildFault, build_decoder
+from katra.cargo_build import BUILD_VARIABLES, NO_CARGO, BuildFault, build_program
+from katra.install_paths import DEFAULT_RULE_ENGINE_DIR
+from katra.rego_rules import RULE_ENGINE_FLAGS
 from tests.test_settings_save import App
 from webapp import main
 from webapp.cell import DECODER_NOT_BUILT, MODEL_READS_NO_IMAGE, images_off
@@ -24,16 +26,14 @@ def no_cargo_on_path(monkeypatch, tmp_path):
 
 
 @pytest.fixture
-def built(monkeypatch, tmp_path):
-    """A decoder path that a build writes."""
-    decoder = tmp_path / "katra-image-decoder"
-    monkeypatch.setattr(images, "DECODER", decoder)
-    return decoder
+def built(tmp_path):
+    """A program path that a build writes."""
+    return tmp_path / "katra-program"
 
 
 class TestTheBuild:
     def test_no_cargo_is_the_reason(self, no_cargo_on_path, built):
-        assert build_decoder() == NO_CARGO
+        assert build_program(built.parent, built) == NO_CARGO
 
     def test_rustup_s_cargo_runs_before_the_one_on_path(
         self, no_cargo_on_path, built, monkeypatch
@@ -51,11 +51,14 @@ class TestTheBuild:
 
         monkeypatch.setattr(subprocess, "run", build)
 
-        assert build_decoder() is None
+        assert build_program(built.parent, built, "-C", "a-flag") is None
         assert ran == [
             (
-                [str(cargo), "build", "--release", "--locked", "--bin", built.name],
-                install_paths.DEFAULT_IMAGE_DECODER_DIR,
+                [
+                    *(str(cargo), "rustc", "--release", "--locked"),
+                    *("--bin", built.name, "--", "-C", "a-flag"),
+                ],
+                built.parent,
             )
         ]
 
@@ -75,7 +78,7 @@ class TestTheBuild:
         monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/cargo")
         monkeypatch.setattr(subprocess, "run", fail)
 
-        assert build_decoder() == BuildFault(
+        assert build_program(built.parent, built) == BuildFault(
             "cargo build failed: error[E0463]: can't find crate for `std`", stderr
         )
 
@@ -86,7 +89,10 @@ class TestTheBuild:
         monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/cargo")
         monkeypatch.setattr(subprocess, "run", slow)
 
-        assert build_decoder().reason == "cargo build took longer than 900 seconds"
+        assert (
+            build_program(built.parent, built).reason
+            == "cargo build took longer than 900 seconds"
+        )
 
     def test_a_build_that_writes_no_decoder_says_so(
         self, no_cargo_on_path, built, monkeypatch
@@ -94,7 +100,31 @@ class TestTheBuild:
         monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/cargo")
         monkeypatch.setattr(subprocess, "run", lambda argv, **kwargs: None)
 
-        assert build_decoder().reason == f"cargo build wrote no {built}"
+        assert (
+            build_program(built.parent, built).reason == f"cargo build wrote no {built}"
+        )
+
+    def test_a_build_gets_no_variable_of_the_app_but_the_ones_it_needs(
+        self, no_cargo_on_path, built, monkeypatch, tmp_path
+    ):
+        """A build runs code of each crate, so it gets no API key."""
+        cargo = no_cargo_on_path / "bin" / "cargo"
+        cargo.parent.mkdir(parents=True)
+        cargo.write_text(f"#!/bin/sh\nexport -p > {tmp_path}/given\ntouch {built}\n")
+        cargo.chmod(0o700)
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "a planted key")
+        monkeypatch.setenv("KATRA_ANY_SETTING", "a planted setting")
+        monkeypatch.setenv("https_proxy", "http://proxy.example:3128")
+
+        assert build_program(built.parent, built) is None
+
+        given = (tmp_path / "given").read_text()
+        assert "planted" not in given
+        assert "proxy.example" in given
+        names = set(re.findall(r"^export (\w+)", given, re.MULTILINE))
+        assert {name.upper() for name in names} - {"PWD", "OLDPWD", "SHLVL", "_"} <= (
+            BUILD_VARIABLES
+        )
 
 
 class TestTheStart:
@@ -111,7 +141,7 @@ class TestTheStart:
         last build is built again."""
         decoder.touch()
         builds = []
-        monkeypatch.setattr(main, "build_decoder", lambda: builds.append(1))
+        monkeypatch.setattr(main, "build_program", lambda *_: builds.append(1))
 
         with caplog.at_level(logging.INFO, logger="webapp"):
             main.prepare_image_decoder()
@@ -124,7 +154,7 @@ class TestTheStart:
     ):
         """The container image holds a decoder and no cargo."""
         decoder.touch()
-        monkeypatch.setattr(main, "build_decoder", lambda: NO_CARGO)
+        monkeypatch.setattr(main, "build_program", lambda *_: NO_CARGO)
 
         with caplog.at_level(logging.INFO, logger="webapp"):
             main.prepare_image_decoder()
@@ -136,25 +166,48 @@ class TestTheStart:
     ):
         decoder.touch()
         monkeypatch.setattr(
-            main, "build_decoder", lambda: BuildFault("cargo build failed: x", "")
+            main, "build_program", lambda *_: BuildFault("cargo build failed: x", "")
         )
 
         with caplog.at_level(logging.INFO, logger="webapp"):
             main.prepare_image_decoder()
 
         [warning] = caplog.records
-        assert "runs the decoder it has: cargo build failed: x" in warning.getMessage()
+        assert "runs the one it has: cargo build failed: x" in warning.getMessage()
 
     def test_a_failed_build_warns_with_its_reason_and_the_app_starts(
         self, decoder, monkeypatch, caplog
     ):
-        monkeypatch.setattr(main, "build_decoder", lambda: NO_CARGO)
+        monkeypatch.setattr(main, "build_program", lambda *_: NO_CARGO)
 
         with caplog.at_level(logging.INFO, logger="webapp"):
             main.prepare_image_decoder()
 
         [warning] = [r for r in caplog.records if r.levelname == "WARNING"]
         assert NO_CARGO.reason in warning.getMessage()
+
+    def test_the_rule_engine_builds_at_the_start_and_a_failure_is_named(
+        self, monkeypatch, caplog, tmp_path
+    ):
+        monkeypatch.setattr(main, "RULE_ENGINE", tmp_path / "engine")
+        builds = []
+
+        def build(folder, program, *flags):
+            builds.append((folder, program, flags))
+            return BuildFault("cargo build failed: x", "")
+
+        monkeypatch.setattr(main, "build_program", build)
+
+        with caplog.at_level(logging.WARNING, logger="webapp"):
+            main.prepare_rule_engine()
+
+        assert builds == [
+            (DEFAULT_RULE_ENGINE_DIR, tmp_path / "engine", RULE_ENGINE_FLAGS)
+        ]
+        [warning] = caplog.records
+        assert warning.getMessage() == (
+            "the rule engine is not built: cargo build failed: x"
+        )
 
 
 class TestThePages:

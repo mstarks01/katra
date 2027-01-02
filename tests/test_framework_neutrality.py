@@ -57,6 +57,7 @@ from tests.factories import SCRIPTED_FRAMEWORKS
 from tests.source_tree import (
     MODEL_TEXT,
     PYTHON,
+    WHOLE_TREE,
     declared_subset,
     lint_modules,
     parse,
@@ -1818,30 +1819,47 @@ def test_a_package_that_rules_on_a_unit_declares_a_direction():
         )
 
 
-def test_a_predicate_that_a_function_of_a_rule_module_names_is_required():
+def _named_in_rego(name: str) -> set[str]:
+    """The texts of the rules in Rego of the package ``name``, where it has them."""
+    return {
+        text
+        for path in source_files(*WHOLE_TREE, suffixes=(".rego",))
+        if path.parts[-3] == name
+        for text in re.findall(r'"([^"]*)"', path.read_text(encoding="utf-8"))
+    }
+
+
+def test_a_predicate_that_a_rule_names_is_required():
     """A rule that looks up a row by its predicate loses its lead with no sign
     where the row is not in the catalog (ADR 0182, rule 7).
 
     This reads the strings in the functions of the modules that hold the rules
-    of each package. ``tests/test_predicate_readers.py`` holds each predicate that
-    the ``predicate_readers`` of a package names."""
+    of each package, and the strings of its rules in Rego.
+    ``tests/test_predicate_readers.py`` holds each predicate that the
+    ``predicate_readers`` of a package names."""
     named = {
         name: {
             node.value
-            for module in {rule.find_on_graph.__module__ for rule in package.rules}
+            for module in {
+                getattr(rule.find_on_graph, "__module__", None)
+                for rule in package.rules
+            }
+            if module and module.startswith("katra.frameworks.")
             for function in ast.walk(parse(source_file(module)))
             if isinstance(function, ast.FunctionDef | ast.Lambda)
             for node in ast.walk(function)
             if isinstance(node, ast.Constant) and isinstance(node.value, str)
         }
-        & unprojected_predicates()
+        | _named_in_rego(name)
         for name, package in PACKAGES.items()
     }
-    assert any(named.values()), "the walk finds no predicate, so it holds nothing"
+    assert any(one & unprojected_predicates() for one in named.values()), (
+        "the walk finds no predicate, so it holds nothing"
+    )
     not_required = {
         (name, predicate)
         for name, predicates in named.items()
-        for predicate in predicates
+        for predicate in predicates & unprojected_predicates()
         if PACKAGES[name].predicate_classes[predicate] != "required"
     }
     assert not_required == set()

@@ -63,6 +63,10 @@
 - **Amended by**: the maintainer's rulings of 2026-12-31 on
   [#3182](https://github.com/mstarks01/katra/issues/3182), under which a
   **Linked Job** selects a framework that its parent did not (rule 4)
+- **Amended by**:
+  [ADR 0187](0187-the-rules-of-a-framework-are-data-in-rego-and-a-rule-folder-is-untrusted.md),
+  under which the condition and the texts of a **Candidate** rule are data, and
+  not a code edit (rule 1)
 - **Evidence**: the comments on #2913:
   [test 20](https://github.com/mstarks01/katra/issues/2913#issuecomment-8046792715),
   [test 26](https://github.com/mstarks01/katra/issues/2913#issuecomment-8049409066),
@@ -115,7 +119,7 @@ store a fact that no selected package reads.
 
 | Rule | State on `main` | What holds it, or what it waits for |
 | --- | --- | --- |
-| 1. A package is a code edit | Holds | The three lints that rule 1 names |
+| 1. A package is a code edit | Holds, except for the **Candidate** rules of STRIDE (ADR 0187) | The three lints that rule 1 names |
 | 2. Data needs no core edit | Holds for a table | `tests/test_standards_links.py`. No loader for a data file of concepts exists. |
 | 3. A class for each predicate | Holds | The package gate and `tests/test_predicate_readers.py` |
 | 4. An unselected package changes no input of a model | Holds for the questions, for a job that continues another, for a **Linked Job**, for the carried answers, for the assertion pass, for the capability reader, for the critic and its re-ask, and for the instruction digest | The code that rule 4 names, `tests/test_reuse_answers.py`, `tests/test_linked_framework.py` and `tests/test_job_vocabulary.py` |
@@ -132,6 +136,13 @@ store a fact that no selected package reads.
 A developer adds a package and edits the closed sets in one reviewed change.
 The reason: experiment 30 compared the manual edit with central declarations
 and with generated code, and each alternative lost a check that `main` has.
+
+> **Amended 2027-01-01 by
+> [ADR 0187](0187-the-rules-of-a-framework-are-data-in-rego-and-a-rule-folder-is-untrusted.md).**
+> The **Candidate** rules of a package can be a folder of data, which katra checks
+> as untrusted input each time it loads or runs it. The rules of STRIDE are such a
+> folder. Each other part of a package, and the registration of a package, stays a
+> reviewed code edit.
 
 The sets that feed an identity stay closed. Each set has its reason:
 
@@ -201,7 +212,7 @@ projects into an attribute of an **Element** reaches each package through the
 | `evidence` | Only a model reads the predicate, through a lane of the package. | Yes |
 | `unused` | The package has no use for the predicate. | No |
 
-**A predicate that `INFORMED_BY` names for a rule is `required`**, by the
+**A predicate that the `informed_by` of a rule names is `required`**, by the
 maintainer's ruling of 2026-12-25, because the code that ranks questions
 reads it.
 Both `required` and `evidence` count as a read. So the line between the two
@@ -217,7 +228,7 @@ case. Over the 48 predicates of `unprojected_predicates()`:
 
 | Package | `required` | `evidence` | `unused` |
 | --- | ---: | ---: | ---: |
-| STRIDE | 43: 10 that a rule ID in `PREDICATE_READERS` reads, 32 that `INFORMED_BY` names, and `represented-by`, which rule code reads | 5: `administrative-authority`, `authorization-grant`, `credential-custody`, `credential-lifetime` and `tenant-ownership` | 0 |
+| STRIDE | 43: 10 that a rule ID in `PREDICATE_READERS` reads, 32 that the `informed_by` of `rules.toml` names, and `represented-by`, which rule code reads | 5: `administrative-authority`, `authorization-grant`, `credential-custody`, `credential-lifetime` and `tenant-ownership` | 0 |
 | ASVS | 27, each named in `INFORMED_BY`. Its applicability rules read Capabilities and no predicate. | 21 | 0 |
 
 The ASVS prior names no **Question Kind**, so its `INFORMED_BY` rows move no
@@ -237,21 +248,21 @@ authentication requirement can need each of them. That count is evidence, not
 a declaration.
 
 **The declared class is the one place that says whether a package reads a
-predicate.** `INFORMED_BY` stays as the table that says which rule a predicate
+predicate.** The `informed_by` of each rule says which rule a predicate
 informs, because a class for each predicate cannot carry a link from a rule to
-a predicate. Three tables of a package link a predicate to its code:
+a predicate. Three places link a predicate to the code of a package:
 
 - `PREDICATE_READERS` gives the rule ID of each rule that reads a predicate
   (ADR 0042).
-- The `INFORMED_BY` table of a package gives each rule's `informed_by`: the
-  predicates whose fact bears on the rule's finding. The early list ranks a
-  Question Kind from it.
-- STRIDE rule code reads `represented-by` directly.
+- The `informed_by` of a rule is in `rules.toml` for STRIDE (ADR 0187) and in the
+  table `INFORMED_BY` for ASVS. It gives the predicates whose fact bears on the
+  rule's finding. The early list ranks a Question Kind from it.
+- `rules.rego` of STRIDE reads `represented-by` directly.
 
-**A test holds the class and `INFORMED_BY` together**, because two tables then
+**A test holds the class and `informed_by` together**, because two tables then
 state one fact in part (`docs/agents/one-rule-one-reader.md`). For each
-package, each unprojected predicate that its `INFORMED_BY` names has a class
-that is not `unused`, and that class is `required`. `INFORMED_BY` also names
+package, each unprojected predicate that the `informed_by` of a rule names has a class
+that is not `unused`, and that class is `required`. An `informed_by` also names
 projected predicates, such as `internet-exposure`, and the test does not apply
 to them. The test is
 `tests/test_predicate_readers.py::test_a_predicate_that_a_rule_is_informed_by_is_required`.

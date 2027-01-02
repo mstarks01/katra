@@ -43,7 +43,7 @@ below. Give each class its own entry with text after the name. CI requires the
 section on each pull request that changes a code path:
 `src/*`, `webapp/*`, `evals/harness/*`, `evals/*.py`, `prompts/*`,
 `evals/prompts/*`, `frameworks/*`, `domains/*`, `config/*`, `diagram_reader/*`,
-`image_decoder/*`, `tests/*`, `.githooks/*`,
+`image_decoder/*`, `rule_engine/*`, `tests/*`, `.githooks/*`,
 `.github/workflows/*`, `.github/scripts/*`, `pyproject.toml`, `uv.lock`,
 `AGENTS.md`, `CLAUDE.md`, `.claude/skills/*`, `.claude/agents/*`,
 `.claude/commands/*` or `.claude/hooks/*`. The last six instruct or run the
@@ -79,10 +79,10 @@ reads the base branch's copy of this table too.
 A pull request that changes model text gives the result of [the read for
 contradictions](#read-a-change-to-model-text-for-contradictions) in the same
 section, in the entry `Contradictions`. The check counts as model text each
-file under `prompts/`, `frameworks/` and `domains/`, and each file that a row
-of `.github/scripts/held_wording.toml` names. The check cannot tell another
-Python file with a string that a model reads. For a change under `src/katra`,
-run `uv run python -m tests.prompt_requests <new folder> --holds <file>`. Where
+file under `prompts/`, `frameworks/` and `domains/`, each `rules.toml` of a rule
+folder, and each file that a row of `.github/scripts/held_wording.toml` names.
+The check cannot tell another Python file with a string that a model reads. For a
+change under `src/katra`, run `uv run python -m tests.prompt_requests <new folder> --holds <file>`. Where
 a request holds a text of the file, do the read, also where the check does not
 ask for it.
 

@@ -206,14 +206,17 @@ COPYLEFT = ("AGPL", "GPL", "SSPL", "EUPL", "OSL-", "CPAL", "CDDL")
 #: A locked dependency under a copyleft licence, and why it is carried anyway.
 #: A key is a distribution's name in ``uv.lock``, a package's path in
 #: ``diagram_reader/package-lock.json``, or ``<name>-<version>`` of a crate in
-#: ``image_decoder/Cargo.lock``.
+#: ``image_decoder/Cargo.lock`` or ``rule_engine/Cargo.lock``.
 #:
-#: **Empty, and that is the state rather than an omission.** Nothing this repo
-#: locks is copyleft today. A legitimate entry exists -- a development tool is
-#: run rather than distributed, so its licence puts no condition on the wheel --
-#: but it must be written down, because the check cannot see which group a
-#: distribution arrived in.
-DECLARED_COPYLEFT: dict[str, str] = {}
+#: A development tool is run rather than distributed, so its licence puts no
+#: condition on the wheel. Such a tool needs an entry too, because the check cannot
+#: see which group a distribution arrived in.
+DECLARED_COPYLEFT: dict[str, str] = {
+    "r-efi-7.2.0": (
+        "offers a choice of three licences, and katra takes Apache-2.0; cargo"
+        " builds it only for a UEFI target"
+    ),
+}
 
 #: A locked npm package whose installed ``package.json`` states no licence, by
 #: its path in ``diagram_reader/package-lock.json``, to the SPDX identifier of
@@ -714,29 +717,27 @@ def test_each_npm_license_from_text_names_a_package_that_states_none():
     assert not needless, f"locked no more, or state a licence now: {needless}"
 
 
-#: The crates of the image decoder.
-_CARGO_LOCK = REPO_ROOT / "image_decoder" / "Cargo.lock"
-
-
-def _crate_licenses() -> dict[str, str]:
-    """The licence that each locked crate of the image decoder states in its
+def _crate_licenses(program: str) -> dict[str, str]:
+    """The licence that each locked crate of ``program`` states in its
     ``Cargo.toml``, by ``<name>-<version>``.
 
     ``Cargo.lock`` states no licence, so the source is the crate that Cargo
     fetched into ``$CARGO_HOME/registry/src``. Fails where a crate is not
     fetched, so a checkout without them does not pass the lint.
     """
-    lock = tomllib.loads(_CARGO_LOCK.read_text(encoding="utf-8"))
+    lock = tomllib.loads(
+        (REPO_ROOT / program / "Cargo.lock").read_text(encoding="utf-8")
+    )
     home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
     licenses = {}
     for package in lock["package"]:
-        if "source" not in package:  # The decoder's own crate.
+        if "source" not in package:  # The program's own crate.
             continue
         crate = f"{package['name']}-{package['version']}"
         found = sorted(home.glob(f"registry/src/*/{crate}/Cargo.toml"))
         if not found:
             pytest.fail(
-                f"the crate {crate} is not fetched; run: cd image_decoder"
+                f"the crate {crate} is not fetched; run: cd {program}"
                 " && cargo fetch --locked"
             )
         manifest = tomllib.loads(found[0].read_text(encoding="utf-8"))
@@ -744,14 +745,15 @@ def _crate_licenses() -> dict[str, str]:
     return licenses
 
 
-def test_no_locked_crate_is_copyleft_and_each_states_a_license():
-    """The container image ships the image decoder, a static binary that
-    holds the code of its crates, so a copyleft crate puts a condition on the
-    image. The lint holds a build crate to the same rule."""
-    licenses = _crate_licenses()
+@pytest.mark.parametrize("program", ["image_decoder", "rule_engine"])
+def test_no_locked_crate_is_copyleft_and_each_states_a_license(program):
+    """The container image ships each Rust program as a static binary that holds
+    the code of its crates, so a copyleft crate puts a condition on the image. The
+    lint holds a build crate to the same rule."""
+    licenses = _crate_licenses(program)
 
     assert not _copyleft(licenses), (
-        f"copyleft in the image decoder's crates: {_copyleft(licenses)}. The"
+        f"copyleft in the crates of {program}: {_copyleft(licenses)}. The"
         " container image ships each of them, so a copyleft crate is a"
         " licensing decision."
     )

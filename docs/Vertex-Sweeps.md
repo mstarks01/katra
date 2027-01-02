@@ -20,7 +20,8 @@ Replace each value in angle brackets, such as `<project>`, with your own.
 The machine needs x86_64 Linux, because the sandbox of the diagram reader runs
 on no other host. It also needs git, Python 3.11 or newer,
 [uv](https://docs.astral.sh/uv/), the gcloud CLI, and Node 22.13 or newer with
-npm. Rust is not necessary: no corpus case has a diagram image.
+npm. It needs Rust from [rustup](https://rustup.rs) and a C linker, `cc`, to
+build the rule engine.
 
 ```bash
 git clone https://github.com/mstarks01/katra.git
@@ -28,6 +29,7 @@ cd katra
 uv sync
 npm ci --ignore-scripts --prefix diagram_reader
 npm run build --prefix diagram_reader
+uv run python -m katra.build_rule_engine
 mkdir -p evals/runs
 gcloud auth application-default login
 ```

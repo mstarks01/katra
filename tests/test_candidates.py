@@ -28,7 +28,6 @@ from katra.candidates import (
 from katra.claims import Ground
 from katra.frameworks.stride import NOTES, STRIDE
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
-from katra.frameworks.stride.rules import MAX_PATH_LEADS
 from katra.graph_api import RecordGraph
 from katra.model_size import MAX_ELEMENTS
 from katra.sources import text_digest
@@ -917,7 +916,7 @@ class TestTheThroughPathRules:
     trust boundary to an element in none, and a data flow out of it to
     another (#2638). The elevation-of-privilege lane gets none, because reach
     alone is not a higher privilege. Each rule gives at most
-    ``MAX_PATH_LEADS`` leads for one model."""
+    ``MAX_ELEMENTS`` leads for one model."""
 
     def test_the_path_rules_are_one_for_each_path_lane(self):
         assert [
@@ -1009,7 +1008,7 @@ class TestTheThroughPathRules:
         )
         model = drawn_model(hub)
 
-        assert len(through_paths(model)) == zones * (zones - 1) > MAX_PATH_LEADS
+        assert len(through_paths(model)) == zones * (zones - 1) > MAX_ELEMENTS
         assert {lane: len(fired(model, path_rule(lane))) for lane in PATH_LANES} == {
-            lane: MAX_PATH_LEADS for lane in PATH_LANES
+            lane: MAX_ELEMENTS for lane in PATH_LANES
         }

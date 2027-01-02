@@ -63,7 +63,7 @@ _FROZEN = frozenset({"research"})
 #: judges a file the tree does not hold (PR #944). ``.claude/worktrees`` holds whole
 #: checkouts at other revisions, while ``.claude/skills`` beside it is tracked
 #: prose. ``diagram_reader/dist`` holds the reader's bundle, which ``npm run
-#: build`` writes, and ``image_decoder/target`` the decoder that ``cargo
+#: build`` writes, and the ``target`` of each Rust program what ``cargo
 #: build`` writes. Anchored rather than added to :data:`_SKIPPED`, so a future
 #: module directory that happens to be called ``runs`` stays under every lint.
 _SKIPPED_PATHS = (
@@ -71,6 +71,7 @@ _SKIPPED_PATHS = (
     ".claude/worktrees",
     "diagram_reader/dist",
     "image_decoder/target",
+    "rule_engine/target",
 )
 
 #: Trees whose prose records a state the repository has left, so no prose

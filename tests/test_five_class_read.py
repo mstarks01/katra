@@ -775,7 +775,10 @@ def test_a_change_to_held_wording_needs_a_prompt_read_from_the_base_table(repo):
 
 
 def test_the_model_text_folders_are_the_tree_s():
-    assert check.MODEL_TEXT == tuple(f"{root}/*" for root in MODEL_TEXT)
+    assert check.MODEL_TEXT == (
+        *(f"{root}/*" for root in MODEL_TEXT),
+        "src/katra/frameworks/*/lead_rules/rules.toml",
+    )
 
 
 def test_model_text_is_a_folder_of_it_or_a_file_that_a_row_names():

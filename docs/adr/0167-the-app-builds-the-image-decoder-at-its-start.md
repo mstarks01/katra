@@ -21,7 +21,7 @@ also left the old binary in place.
 ## Decision
 
 **The app builds the decoder at its start, where cargo is installed.** It runs
-`cargo build --release --locked --bin katra-image-decoder` in `image_decoder/`
+`cargo rustc --release --locked --bin katra-image-decoder` in `image_decoder/`
 before it serves, as it installs the diagram reader. Cargo builds only what
 changed, so the build is quick where the decoder is up to date, and a changed
 source is built again. The build checks each crate against `Cargo.lock`. It

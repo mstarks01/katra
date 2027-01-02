@@ -92,6 +92,7 @@ CODE_PATHS = (
     "config/*",
     "diagram_reader/*",
     "image_decoder/*",
+    "rule_engine/*",
     "tests/*",
     ".githooks/*",
     ".github/workflows/*",
@@ -152,8 +153,14 @@ PACKAGE = "{package}"
 #: The folders that hold the model text, as ``fnmatch`` patterns. A disclaimer of
 #: a package goes to the report and to no model, and it stands in one of them, so
 #: a change to it counts too. ``tests/test_five_class_read.py`` holds the folders
-#: to ``MODEL_TEXT`` of ``tests/source_tree.py``.
-MODEL_TEXT = ("prompts/*", "frameworks/*", "domains/*")
+#: to ``MODEL_TEXT`` of ``tests/source_tree.py``. The data file of a rule folder
+#: holds the question that each **Candidate** rule asks a lane agent.
+MODEL_TEXT = (
+    "prompts/*",
+    "frameworks/*",
+    "domains/*",
+    "src/katra/frameworks/*/lead_rules/rules.toml",
+)
 
 #: The entry of a prompt read that gives the result of the read for
 #: contradictions, by the skill ``prompt-contradictions``.
