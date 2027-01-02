@@ -35,6 +35,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import stat
 import sys
 import tomllib
@@ -78,7 +79,16 @@ from katra.sandbox import Parser
 from katra.sandbox_runner import OutputTooLarge, RunLimits, run
 from katra.scopes import ScopedStep, ScopeJoin, join_scopes
 
-__all__ = ["RULE_ENGINE", "RULE_ENGINE_FLAGS", "LeadRules", "RuleFault", "load_rules"]
+__all__ = [
+    "RULE_ENGINE",
+    "RULE_ENGINE_FLAGS",
+    "LeadRules",
+    "RuleFault",
+    "Slug",
+    "TextLine",
+    "load_rules",
+    "read_data_file",
+]
 
 #: The program that the build writes in ``rule_engine/``.
 RULE_ENGINE = DEFAULT_RULE_ENGINE_DIR / "target" / "release" / "katra-rule-engine"
@@ -119,6 +129,11 @@ MAX_LEAD_CHARS = 20_000_000
 MAX_TERMS = 400
 MAX_TERM_CHARS = 3_000
 
+#: A text or a comment of ``rules.rego``. The engine refuses the other spelling of a
+#: text, in backticks. The last quotation mark is optional, so no character is read two
+#: times, and a text with no end is no JSON.
+_TEXT_OR_COMMENT = re.compile(r'"(?:[^"\\\n]|\\.)*"?|#.*')
+
 logger = logging.getLogger(__name__)
 
 
@@ -130,8 +145,10 @@ Slug = Annotated[str, Field(pattern=r"^[a-z][a-z0-9]*([_-][a-z0-9]+)*$", max_len
 
 
 def _free_text(text: str) -> str:
-    """``text`` where the free-text rule admits it
+    """``text`` where it is not blank and the free-text rule admits it
     (:func:`~katra.free_text.free_text_fault`)."""
+    if not text.strip():
+        raise ValueError("a text is blank")
     if fault := free_text_fault(text):
         raise ValueError(f"a text {fault}")
     return text
@@ -139,7 +156,9 @@ def _free_text(text: str) -> str:
 
 #: A text that a person or a model reads. It is one line of printable characters,
 #: in any language, with no address.
-Line = Annotated[str, Field(min_length=1, max_length=600), AfterValidator(_free_text)]
+TextLine = Annotated[
+    str, Field(min_length=1, max_length=600), AfterValidator(_free_text)
+]
 
 
 def _once(attributes: tuple[TextAttribute, ...]) -> tuple[TextAttribute, ...]:
@@ -193,8 +212,8 @@ class RuleText(Terms):
     rule gives, and ``words`` each text that it writes itself."""
 
     lane: Slug
-    question: Line
-    effect: Line
+    question: TextLine
+    effect: TextLine
     informed_by: frozenset[PredicateName]
     facts: frozenset[Slug] = frozenset()
     words: frozenset[Slug] = frozenset()
@@ -299,13 +318,23 @@ def _each(values: Iterator[str]) -> str:
     return ", ".join(sorted(set(values)))
 
 
+def _texts_of(rules: str) -> frozenset[str]:
+    """Each text that ``rules`` holds outside a comment. Rego spells it as JSON."""
+    found = _TEXT_OR_COMMENT.findall(rules)
+    return frozenset(json.loads(one) for one in found if one.startswith('"'))
+
+
 class LeadRules(NamedTuple):
     """What a rule folder gives to its package. ``precondition_facts`` names the
-    facts that can decide ``precondition``."""
+    facts that can decide ``precondition``. ``reads`` holds each text of
+    ``rules.rego`` outside its comments, so each predicate that it names in quotation
+    marks, and each one that a rule names in ``informed_by``. It does not hold a
+    predicate that a rule reaches with a dot or with a loop over all predicates."""
 
     rules: tuple[Rule, ...]
     precondition: Callable[[SystemGraph], PreconditionResult]
     precondition_facts: Callable[[SystemGraph], tuple[UnknownRef, ...]]
+    reads: frozenset[str]
 
 
 class _Found(NamedTuple):
@@ -323,6 +352,9 @@ def load_rules(framework: str, folder: Path) -> LeadRules:
         files = _read(folder)
         rules = files["rules.rego"]
         data = RuleFile.model_validate(tomllib.loads(files["rules.toml"]))
+        reads = _texts_of(rules).union(
+            *(row.informed_by for row in data.rules.values())
+        )
     except (OSError, ValueError, RecursionError) as exc:
         raise RuleFault(f"the rules of {framework} do not load: {exc}"[:1000]) from None
     # A graph does not change, and an entry goes with its graph.
@@ -351,11 +383,12 @@ def load_rules(framework: str, folder: Path) -> LeadRules:
         for rule_id, row in data.rules.items()
     )
     if data.precondition == "always":
-        return LeadRules(loaded, lambda graph: "satisfied", lambda graph: ())
+        return LeadRules(loaded, lambda graph: "satisfied", lambda graph: (), reads)
     return LeadRules(
         loaded,
         lambda graph: found(graph).precondition,
         lambda graph: found(graph).precondition_facts,
+        reads,
     )
 
 
@@ -365,18 +398,24 @@ def _read(folder: Path) -> dict[str, str]:
     found = {path.name for path in folder.iterdir()}
     if folder.is_symlink() or found != RULE_FILES:
         raise ValueError(f"the folder holds {sorted(found)}, not {sorted(RULE_FILES)}")
-    texts = {}
-    for name in RULE_FILES:
-        # A pipe opens at once with O_NONBLOCK, so the check of its type runs.
-        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-        with open(os.open(folder / name, flags), "rb") as file:
-            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
-                raise ValueError(f"{name} is not a regular file")
-            data = file.read(MAX_FILE_BYTES + 1)
-        if len(data) > MAX_FILE_BYTES:
-            raise ValueError(f"{name} has more than {MAX_FILE_BYTES} bytes")
-        texts[name] = data.decode()
-    return texts
+    return {name: read_data_file(folder / name) for name in RULE_FILES}
+
+
+def read_data_file(path: Path, limit: int = MAX_FILE_BYTES) -> str:
+    """The text of one data file of a framework folder: a regular file and no link,
+    with ``limit`` bytes at most."""
+    # A pipe opens at once with O_NONBLOCK, so the check of its type runs.
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with open(os.open(path, flags), "rb") as file:
+        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+            raise ValueError(f"{path.name} is not a regular file")
+        data = file.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"{path.name} has more than {limit} bytes")
+    try:
+        return data.decode()
+    except UnicodeDecodeError:
+        raise ValueError(f"{path.name} is not UTF-8 text") from None
 
 
 def _evaluate(framework: str, rules: str, data: RuleFile, graph: SystemGraph) -> _Found:

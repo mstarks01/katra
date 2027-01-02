@@ -11,6 +11,7 @@ import json
 import logging
 import os
 from collections.abc import Iterator
+from functools import lru_cache
 from typing import Any
 
 import pytest
@@ -18,6 +19,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from evals.harness.paths import CORPUS_DIR
+from katra import rego_rules
 from katra.audit import ENCODERS, AuditRow
 from katra.config_files import SETTINGS_DIR_VAR, refused_var, retired_settings
 from katra.offline import OFFLINE_ENV
@@ -223,6 +225,21 @@ def _offline(monkeypatch: pytest.MonkeyPatch) -> None:
     test alone.
     """
     monkeypatch.setenv(OFFLINE_ENV, "1")
+
+
+#: The answer of the rule engine to each request that a test sends again. The same
+#: request gives the same answer, because the engine reads nothing else.
+_engine_answer = lru_cache(maxsize=256)(rego_rules._run)
+
+
+@pytest.fixture(autouse=True)
+def _one_engine_run(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Start the rule engine once for each request. ``tests/test_rego_rules.py``
+    tests the engine itself, so each of its requests starts it."""
+    if request.path.name != "test_rego_rules.py":
+        monkeypatch.setattr(rego_rules, "_run", _engine_answer)
 
 
 @pytest.fixture(autouse=True)

@@ -32,7 +32,7 @@ from katra.assertions import (
 from katra.binding import fit_output_caps
 from katra.claims import ProposedVerdict, UnknownRef
 from katra.frameworks import PACKAGES, FrameworkName
-from katra.frameworks.asvs.catalog import requirements_for
+from katra.frameworks.asvs.catalog import CATALOG
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.identity import IDENTITY_VERSION, build_identity
 from katra.jobs import JobRecord, PipelineCompleted, PipelineRejected
@@ -1118,7 +1118,9 @@ def test_a_lane_with_no_unit_left_calls_no_model():
     level = fixture.options["level"]
     nodes = graph_state.FrameworkNodes("asvs")
     idle = {
-        lane.node_name for lane in nodes.lanes if not requirements_for(level, lane.lane)
+        lane.node_name
+        for lane in nodes.lanes
+        if not CATALOG.requirements_for(level, lane.lane)
     }
     assert idle
     replies = {

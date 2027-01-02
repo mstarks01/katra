@@ -44,7 +44,7 @@ from katra.claims import (
     VerdictStatus,
 )
 from katra.frameworks import PACKAGES
-from katra.frameworks.asvs.catalog import requirements_for
+from katra.frameworks.asvs.catalog import CATALOG
 from katra.frameworks.asvs.record import RequirementRuling
 from tests.factories import asvs_claim_id
 
@@ -201,7 +201,7 @@ def test_a_perfect_run_matches_every_expected_requirement(read_case):
 def test_the_four_cells_partition_the_level_s_universe(case):
     """Every requirement the level rules on lands in exactly one cell."""
     expected = [reference.requirement for reference in case.references["asvs"]]
-    universe = {entry.id for entry in requirements_for(declared_level(case))}
+    universe = {entry.id for entry in CATALOG.requirements_for(declared_level(case))}
     extra = min(universe - set(expected))
 
     score = score_applicability(case, Block(ruling(r) for r in [*expected[:2], extra]))
@@ -355,8 +355,8 @@ def test_a_requirement_outside_the_level_is_its_own_cell(read_case):
     level = declared_level(read_case)
     beyond = next(
         entry.id
-        for entry in requirements_for(3)
-        if entry.id not in {inside.id for inside in requirements_for(level)}
+        for entry in CATALOG.requirements_for(3)
+        if entry.id not in {inside.id for inside in CATALOG.requirements_for(level)}
     )
 
     score = score_applicability(read_case, Block([ruling(beyond)]))
@@ -413,7 +413,9 @@ class TestPrecisionNeedsAReferenceSetSomebodyRead:
     def unexpected(case) -> str:
         """One requirement the level rules on that this case does not list."""
         expected = {reference.requirement for reference in case.references["asvs"]}
-        universe = {entry.id for entry in requirements_for(declared_level(case))}
+        universe = {
+            entry.id for entry in CATALOG.requirements_for(declared_level(case))
+        }
         return min(universe - expected)
 
     def test_a_sampled_set_reports_no_precision(self, case):
@@ -545,11 +547,13 @@ def test_over_applied_requirements_are_surfaced_for_the_next_reading(case):
     """
     from evals.harness.applicability import over_applied_for_promotion
 
-    universe = {entry.id for entry in requirements_for(declared_level(case))}
+    universe = {entry.id for entry in CATALOG.requirements_for(declared_level(case))}
     unexpected = min(
         universe - {reference.requirement for reference in case.references["asvs"]}
     )
-    beyond = next(entry.id for entry in requirements_for(3) if entry.id not in universe)
+    beyond = next(
+        entry.id for entry in CATALOG.requirements_for(3) if entry.id not in universe
+    )
 
     score = score_applicability(case, Block([ruling(unexpected), ruling(beyond)]))
     surfaced = over_applied_for_promotion([score])
@@ -640,7 +644,7 @@ def test_the_critic_pair_reads_both_sides(case):
     from evals.harness.applicability import score_yield
 
     expected = [reference.requirement for reference in case.references["asvs"]]
-    universe = {entry.id for entry in requirements_for(declared_level(case))}
+    universe = {entry.id for entry in CATALOG.requirements_for(declared_level(case))}
     unexpected = min(universe - set(expected))
 
     block = RuledBlock(
@@ -765,7 +769,8 @@ class TestADeferredRequirementApplies:
     def test_a_deferred_unit_nobody_expected_is_over_applied(self, case):
         expected = [reference.requirement for reference in case.references["asvs"]]
         universe = {
-            r.id for r in requirements_for(case.declaration("asvs").options["level"])
+            r.id
+            for r in CATALOG.requirements_for(case.declaration("asvs").options["level"])
         }
         unexpected = min(universe - set(expected))
 

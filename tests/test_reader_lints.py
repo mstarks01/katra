@@ -47,6 +47,7 @@ from katra.system_model import (
 )
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
+    MODEL_TEXT,
     PYTHON,
     TESTS,
     declared_subset,
@@ -296,7 +297,8 @@ def _readers_corpus() -> str:
     match, so the lint would read its own table as a reader and the rot check
     would fail on every declared row.
     """
-    files = source_files(*PYTHON, *TESTS, suffixes=(".py", ".js", ".html", ".rego"))
+    suffixes = (".py", ".js", ".html", ".rego")
+    files = source_files(*PYTHON, *TESTS, *MODEL_TEXT, suffixes=suffixes)
     own = Path(__file__).resolve()
     return "\n".join(
         path.read_text(encoding="utf-8") for path in files if path.resolve() != own

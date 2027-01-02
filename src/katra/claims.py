@@ -1460,9 +1460,9 @@ class Claim(BaseModel):
         and would otherwise show a reader an identifier and a verdict with no
         way to tell whether either is right. A package answers from its own
         catalog: ASVS's answer is
-        :func:`~katra.frameworks.asvs.catalog.requirement_text`,
-        which the review documents call too, and the skill roster prints each
-        catalog entry's own ``text``, which is the field that function reads.
+        ``Catalog.published_text`` of :mod:`katra.frameworks.folder`. The
+        review documents read the same catalog, and the skill roster prints
+        the ``text`` of each entry.
 
         The neutral answer is empty: a framework whose claims are an open set
         has no catalog to quote, so it supplies no text and both callers

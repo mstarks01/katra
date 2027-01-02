@@ -48,12 +48,12 @@ def test_a_case_with_a_diagram_sends_the_requests_after_the_extraction(requests)
 
 def test_a_file_is_held_by_the_requests_that_carry_its_text(requests):
     sent = requests["12-overclaiming-supplier-portal"]
-    closing = f"frameworks/stride/{LANE_CLOSING_DOC['stride']}.md"
+    closing = f"frameworks/stride/{LANE_CLOSING_DOC}.md"
     lanes = {node for node in map(_key, sent) if node.startswith("stride/analyze_")}
 
     assert set(holders(REPO_ROOT / closing, sent)) == lanes
     assert set(
-        holders(REPO_ROOT / "src/katra/frameworks/stride/lead_rules/rules.toml", sent)
+        holders(REPO_ROOT / "frameworks/stride/lead_rules/rules.toml", sent)
     ) >= {"stride/analyze_stride_tampering"}
     assert not holders(REPO_ROOT / "frameworks/stride/disclaimer.md", sent)
 

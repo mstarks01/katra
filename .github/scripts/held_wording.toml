@@ -101,7 +101,7 @@ reason = "a prompt edit changes model input; change it with a measured prompt ch
 # --- Ruled held on 2026-11-10, from the reviewed/2026-11-10 round ---
 
 [[held]]
-file = "src/katra/frameworks/stride/lead_rules/rules.toml"
+file = "frameworks/stride/lead_rules/rules.toml"
 phrase = "This flow crosses a privilege or tenant boundary"
 rule = "boundary-term"
 reason = """a model reads the rule question with each candidate, also with one
@@ -109,7 +109,7 @@ whose crossing is undecided, so an edit changes model input; change it with a
 measured prompt change"""
 
 [[held]]
-file = "src/katra/frameworks/stride/lead_rules/rules.toml"
+file = "frameworks/stride/lead_rules/rules.toml"
 phrase = "This flow crosses a trust boundary and states no verified caller"
 rule = "boundary-term"
 reason = """a model reads the rule question with each candidate, also with one
@@ -117,7 +117,7 @@ whose crossing is undecided, so an edit changes model input; change it with a
 measured prompt change"""
 
 [[held]]
-file = "src/katra/frameworks/stride/lead_rules/rules.toml"
+file = "frameworks/stride/lead_rules/rules.toml"
 phrase = "This flow crosses a trust boundary with no verified transport"
 rule = "boundary-term"
 reason = """a model reads the rule question with each candidate, also with one
@@ -125,7 +125,7 @@ whose crossing is undecided, so an edit changes model input; change it with a
 measured prompt change"""
 
 [[held]]
-file = "src/katra/frameworks/stride/lead_rules/rules.toml"
+file = "frameworks/stride/lead_rules/rules.toml"
 phrase = "An internet-facing process exercises authority across a boundary"
 rule = "boundary-term"
 reason = """a model reads the rule question with each candidate, also with one
@@ -133,7 +133,7 @@ whose crossing is undecided, so an edit changes model input; change it with a
 measured prompt change"""
 
 [[held]]
-file = "src/katra/frameworks/asvs/lead_rules/rules.toml"
+file = "frameworks/asvs/lead_rules/rules.toml"
 phrase = "A party outside the system's control submits this flow across a"
 rule = "boundary-term"
 reason = """a model reads the rule question with each candidate, also with one
@@ -222,7 +222,7 @@ status = "open"
 quotes = [
   { file = "frameworks/stride/output.md", quote = '`alter-in-transit` needs a position **between** the two ends, and the model has to give you one' },
   { file = "frameworks/stride/lanes/tampering/skill.md", quote = 'trigger: a flow with `encryption_in_transit` state `absent` or `unknown`' },
-  { file = "src/katra/frameworks/stride/lead_rules/rules.toml", quote = 'an on-path attacker alter in it, and what acts on the altered data?' },
+  { file = "frameworks/stride/lead_rules/rules.toml", quote = 'an on-path attacker alter in it, and what acts on the altered data?' },
 ]
 reason = '''A flow with `unknown` encryption and no stated position on the path,
 where no crossing is decided. The contract asks for a position that the model

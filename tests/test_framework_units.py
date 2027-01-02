@@ -27,12 +27,12 @@ from katra.frameworks import (
     package_for,
     validate_package,
 )
-from katra.frameworks.asvs.catalog import CHAPTERS, REQUIREMENTS
+from katra.frameworks.asvs.catalog import CATALOG
 from katra.frameworks.asvs.record import DraftRequirementRuling
 from tests.factories import asvs_draft, carrying, sample_threat
 
 BASELINE_REPORTS = sorted((REPO_ROOT / "evals/baselines").rglob("*.report.json"))
-_KEY_OF = {req.id: req.key for req in REQUIREMENTS}
+_KEY_OF = {req.id: req.key for req in CATALOG.requirements}
 
 
 def _members(package: FrameworkPackage) -> dict[str, object]:
@@ -102,9 +102,9 @@ def test_the_asvs_table_holds_each_chapter_section_and_requirement():
 
     assert [len(by_grain[grain]) for grain in by_grain] == [17, 80, 345]
     assert len(units) == 442
-    assert by_grain["chapter"] == {chapter.id for chapter in CHAPTERS}
-    assert by_grain["section"] == {req.section for req in REQUIREMENTS}
-    assert by_grain["requirement"] == {req.id for req in REQUIREMENTS}
+    assert by_grain["chapter"] == {chapter.id for chapter in CATALOG.chapters}
+    assert by_grain["section"] == {req.section for req in CATALOG.requirements}
+    assert by_grain["requirement"] == {req.id for req in CATALOG.requirements}
     assert units["V2.1.1"].inside == "V2.1"
     assert units["V2.1"].inside == "V2"
     assert units["V2"].inside is None

@@ -150,7 +150,7 @@ PROMPTS: tuple[str, ...] = (
             CRITIC_DOC,
             OUTPUT_DOC,
             SEVERITY_RUBRIC_DOC,
-            *sorted({doc for doc in LANE_CLOSING_DOC.values() if doc}),
+            LANE_CLOSING_DOC,
         )
     ),
     *(f"frameworks/*/lanes/*/{doc}.md" for doc in (LANE_SKILL_DOC, LANE_EXEMPLARS_DOC)),

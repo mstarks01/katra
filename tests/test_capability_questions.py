@@ -11,11 +11,7 @@ from katra.claims import REASON_MAX_CHARS, UnknownRef
 from katra.early_questions import EarlyQuestion, capability_questions
 from katra.fact_answers import FactAnswer, fact_line
 from katra.fact_writes import answered_model, check_fact_answers
-from katra.frameworks.asvs.record import (
-    _QUOTE_CHARS,
-    DraftRequirementRuling,
-    _entry,
-)
+from katra.frameworks.asvs.record import _QUOTE_CHARS, DraftRequirementRuling, _entry
 from katra.graph_api import RecordGraph
 from katra.links import with_link_answers
 from katra.sources import ANSWERS_LABEL, Source
@@ -285,14 +281,14 @@ def test_a_resumed_asvs_run_reports_the_answered_absence():
 
 class TestTheReportStatesEachDecision:
     def test_every_selected_requirement_has_one_entry(self):
-        from katra.frameworks.asvs.catalog import requirements_for
+        from katra.frameworks.asvs.catalog import CATALOG
 
         for level in (1, 2, 3):
             entries = DraftRequirementRuling.applicability(
                 RecordGraph.of_projected(valid_model(), None), {"level": level}
             )
             assert [entry.unit for entry in entries] == [
-                requirement.id for requirement in requirements_for(level)
+                requirement.id for requirement in CATALOG.requirements_for(level)
             ]
 
     def test_an_unknown_names_the_question_that_would_settle_it(self):

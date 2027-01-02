@@ -49,7 +49,6 @@ from katra.claims import (
 from katra.system_model import is_zone
 
 __all__ = [
-    "CATEGORY_LETTERS",
     "STRIDE_CATEGORIES",
     "ArchivedThreatProposal",
     "ArchivedThreatProposals",
@@ -66,16 +65,6 @@ __all__ = [
     "ThreatRulings",
     "build_stride_summary",
 ]
-
-#: This package's own ruleset version — the candidate rules in
-#: :data:`~katra.frameworks.stride.rules.RULES`, the lanes and
-#: the text under ``frameworks/stride/``. STRIDE is not a published standard with
-#: releases, so the value names **this repo's** ruleset rather than anyone
-#: else's. It is required and non-empty on every claim for the reason a
-#: framework identifier alone is uninterpretable one release later; a fixed
-#: constant that never moved would assert nothing, so this moves when the rules,
-#: the lanes or the lane text change in a way that changes what a claim means.
-STRIDE_VERSION = "1.0"
 
 StrideCategory = Literal[
     "spoofing",
@@ -108,21 +97,9 @@ AttackerPosition = Literal[
 ]
 
 # The categories in canonical STRIDE order, derived from the type itself
-# so the two can never drift. They are this package's ``lanes`` member.
+# so the two can never drift. The package does not load where they differ from the
+# lanes of ``frameworks/stride/framework.toml``.
 STRIDE_CATEGORIES: tuple[StrideCategory, ...] = get_args(StrideCategory)
-
-# One lane's ID prefix. Threat IDs are <category letter>-<per-lane sequence>,
-# e.g. "S-01", and the service composes them from this table plus the package's
-# ``id_format``. **Data, never code**: under one neutral resolver a composed ID
-# cannot carry the wrong letter, so no check of the pairing is needed.
-CATEGORY_LETTERS: dict[StrideCategory, str] = {
-    "spoofing": "S",
-    "tampering": "T",
-    "repudiation": "R",
-    "information-disclosure": "I",
-    "denial-of-service": "D",
-    "elevation-of-privilege": "E",
-}
 
 #: The ``str.format`` template this package's IDs are composed from, with the
 #: lane's prefix and the proposal's own key. Repo-authored and never

@@ -21,7 +21,8 @@ from pathlib import Path
 
 from katra.file_writes import replace_file
 from katra.frameworks import LANE_SKILL_DOC
-from katra.frameworks.asvs.catalog import CHAPTERS, REQUIREMENTS
+from katra.frameworks.asvs.catalog import CATALOG
+from katra.install_paths import DEFAULT_FRAMEWORKS_DIR
 
 __all__ = ["ROSTER_HEADING", "replace_roster", "roster_block", "write_rosters"]
 
@@ -49,7 +50,7 @@ def roster_block(lane: str) -> str:
     paraphrase: what the agent rules against has to be what the standard
     published, and the only way to be sure of that is to copy it whole.
     """
-    requirements = [entry for entry in REQUIREMENTS if entry.lane == lane]
+    requirements = [entry for entry in CATALOG.requirements if entry.lane == lane]
     levels = Counter(entry.level for entry in requirements)
     sections = list(
         dict.fromkeys((entry.section, entry.section_name) for entry in requirements)
@@ -108,7 +109,7 @@ def replace_roster(skill: str, block: str) -> str:
 def write_rosters(lanes_dir: Path) -> list[str]:
     """Rewrite every chapter's roster in place. Returns the lanes that changed."""
     changed: list[str] = []
-    for chapter in CHAPTERS:
+    for chapter in CATALOG.chapters:
         path = lanes_dir / chapter.lane / f"{LANE_SKILL_DOC}.md"
         before = path.read_text(encoding="utf-8")
         after = replace_roster(before, roster_block(chapter.lane))
@@ -119,6 +120,6 @@ def write_rosters(lanes_dir: Path) -> list[str]:
 
 
 if __name__ == "__main__":
-    root = Path(__file__).resolve().parents[4] / "frameworks" / "asvs" / "lanes"
+    root = DEFAULT_FRAMEWORKS_DIR / "asvs" / "lanes"
     written = write_rosters(root)
     print(f"rewrote {len(written)} roster(s): {', '.join(written) or 'none'}")

@@ -79,8 +79,8 @@ reads the base branch's copy of this table too.
 A pull request that changes model text gives the result of [the read for
 contradictions](#read-a-change-to-model-text-for-contradictions) in the same
 section, in the entry `Contradictions`. The check counts as model text each
-file under `prompts/`, `frameworks/` and `domains/`, each `rules.toml` of a rule
-folder, and each file that a row of `.github/scripts/held_wording.toml` names.
+file under `prompts/`, `frameworks/` and `domains/`, and each file that a row of
+`.github/scripts/held_wording.toml` names.
 The check cannot tell another Python file with a string that a model reads. For a
 change under `src/katra`, run
 `uv run python -m tests.prompt_requests <new folder> --holds <file>`. Where a

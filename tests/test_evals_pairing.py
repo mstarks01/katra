@@ -26,7 +26,7 @@ from evals.harness.pairing import (
     render_html,
 )
 from evals.harness.paths import REPO_ROOT
-from katra.frameworks.asvs.catalog import requirements_for
+from katra.frameworks.asvs.catalog import CATALOG
 from tests.eval_factories import corpus_case
 from tests.test_evals_applicability import CASE_ID, Block, Scoped, ruling
 
@@ -43,7 +43,7 @@ def expected(case):
 
 def test_it_reports_the_score_s_own_cells(case, expected):
     """A pairing that disagreed with the number would be worse than none."""
-    universe = {entry.id for entry in requirements_for(declared_level(case))}
+    universe = {entry.id for entry in CATALOG.requirements_for(declared_level(case))}
     extra = sorted(universe - set(expected))[:3]
     block = Block(ruling(r) for r in [*expected, *extra])
 
@@ -164,8 +164,8 @@ def test_its_applied_count_is_the_precision_denominator(case, expected):
     level = declared_level(case)
     beyond = next(
         entry.id
-        for entry in requirements_for(3)
-        if entry.id not in {inside.id for inside in requirements_for(level)}
+        for entry in CATALOG.requirements_for(3)
+        if entry.id not in {inside.id for inside in CATALOG.requirements_for(level)}
     )
     block = Block(ruling(r) for r in [*expected, beyond])
 

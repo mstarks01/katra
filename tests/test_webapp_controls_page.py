@@ -47,7 +47,7 @@ from katra.controls import (
 )
 from katra.fact_answers import FACT_VALUE_MAX_CHARS
 from katra.frameworks import lane_of
-from katra.frameworks.asvs.catalog import requirement_text
+from katra.frameworks.asvs.catalog import CATALOG
 from katra.job_controls import (
     FACT_MEANINGS,
     MATCH_MEANINGS,
@@ -415,7 +415,7 @@ class TestThePage:
             owner.client.get("/controls").text, "controls_page"
         )
         asvs = {unit["id"]: unit for unit in payload["units"]["asvs"]["units"]}
-        assert asvs["V2.4.1"]["label"] == requirement_text("V2.4.1")
+        assert asvs["V2.4.1"]["label"] == CATALOG.requirement_text("V2.4.1")
         assert asvs["V2"]["label"] == "Validation and Business Logic"
         assert asvs["V2.4"]["grain"] == "section" and asvs["V2.4"]["label"]
         assert payload["units"]["asvs"]["version"] == "5.0.0"

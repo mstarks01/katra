@@ -81,7 +81,7 @@
 
 `PACKAGES` in `katra.frameworks` holds two **Framework Packages**. A developer
 adds a package in one reviewed change. The change edits closed sets and tables
-in core files: `FrameworkName`, `PACKAGES`, `SCHEMAS`, `CONTENT_LICENSE`,
+in core files: `FrameworkName`, `PACKAGES`, `SCHEMAS`,
 `PredicateName` with `REGISTRY`, `SubjectType`, `CapabilityKey` with
 `CAPABILITIES`, `QuestionKindName` with `QUESTION_KINDS`, and the rows that
 the service needs before a job can select the package.
@@ -228,7 +228,7 @@ case. Over the 48 predicates of `unprojected_predicates()`:
 
 | Package | `required` | `evidence` | `unused` |
 | --- | ---: | ---: | ---: |
-| STRIDE | 43: 10 that a rule ID in `PREDICATE_READERS` reads, 32 that the `informed_by` of `rules.toml` names, and `represented-by`, which rule code reads | 5: `administrative-authority`, `authorization-grant`, `credential-custody`, `credential-lifetime` and `tenant-ownership` | 0 |
+| STRIDE | 43: 10 that a rule gives a lead on, 32 that the `informed_by` of `rules.toml` names, and `represented-by`, which rule code reads | 5: `administrative-authority`, `authorization-grant`, `credential-custody`, `credential-lifetime` and `tenant-ownership` | 0 |
 | ASVS | 27, each named in the `informed_by` of `rules.toml`. Its applicability rules read Capabilities and no predicate. | 21 | 0 |
 
 The ASVS prior names no **Question Kind**, so its `informed_by` rows move no
@@ -252,11 +252,11 @@ predicate.** The `informed_by` of each rule says which rule a predicate
 informs, because a class for each predicate cannot carry a link from a rule to
 a predicate. Three places link a predicate to the code of a package:
 
-- `PREDICATE_READERS` gives the rule ID of each rule that reads a predicate
-  (ADR 0042).
-- The `informed_by` of a rule is in `rules.toml` (ADR 0187). It gives the predicates whose fact bears on the
-  rule's finding. The early list ranks a Question Kind from it.
-- `rules.rego` of STRIDE reads `represented-by` directly.
+- `rules.rego` names each predicate that a rule reads (ADR 0188).
+- The `informed_by` of a rule is in `rules.toml` (ADR 0187). It gives the
+  predicates whose fact bears on the rule's finding. The early list ranks
+  a Question Kind from it.
+- `framework.toml` lists each predicate that no rule names.
 
 **A test holds the class and `informed_by` together**, because two tables then
 state one fact in part (`docs/agents/one-rule-one-reader.md`). For each
@@ -269,8 +269,7 @@ to them. The test is
 Today:
 
 - `FrameworkPackage.predicate_classes` gives a class for each predicate of
-  `unprojected_predicates()`, and `FrameworkPackage.predicate_readers` names
-  each **Candidate** rule that reads one of them. ASVS names no rule.
+  `unprojected_predicates()`. Each one that a rule names is `required` (ADR 0188).
 - `Claim.capability_keys()` of a package's record gives the Capability keys
   that its applicability rules read. ASVS reads 163 keys, and their parents
   make 166. STRIDE reads none.
@@ -513,7 +512,7 @@ Two tests hold what a class `unused` must not break:
   holds each predicate that a function of a rule module names, such as
   `represented-by`. Without its row, a STRIDE rule loses its lead with no sign.
   `tests/test_predicate_readers.py::test_a_predicate_that_a_rule_reads_is_required`
-  holds each predicate of `PREDICATE_READERS`.
+  holds each predicate that a rule gives a lead on.
 
 The case against, on record: ADR 0010 says that a fact is about the submitted
 Sources and not about a method. In a job with one package, the filter hides a

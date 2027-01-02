@@ -51,6 +51,12 @@ FRAMEWORK_DISPLAY_NAMES: Mapping[FrameworkName, str] = MappingProxyType(
     framework_names(PACKAGES)
 )
 
+#: The credit under the texts of a framework's units, or ``None`` where this
+#: repository wrote them. The browser writes it as plain text.
+UNIT_TEXT_CREDITS: Mapping[FrameworkName, str | None] = MappingProxyType(
+    {name: package.unit_text_credit for name, package in PACKAGES.items()}
+)
+
 #: Why an open fact is still open, as the owner reads it under a finding.
 WHY_OPEN: Mapping[FactStatus, str] = MappingProxyType(
     {
@@ -169,18 +175,6 @@ VIEW_GATE_NOTES: Mapping[PreconditionResult, str | None] = MappingProxyType(
             "The facts of this assessment do not say whether {name} applies to"
             " this system."
         ),
-    }
-)
-
-#: The credit under the texts of a framework's units, or ``None`` where this
-#: repository wrote the texts or the framework has none.
-UNIT_TEXT_CREDITS: Mapping[FrameworkName, str | None] = MappingProxyType(
-    {
-        "asvs": (
-            "Requirement texts: OWASP Application Security Verification Standard"
-            " (https://github.com/OWASP/ASVS), CC BY-SA 4.0."
-        ),
-        "stride": None,
     }
 )
 

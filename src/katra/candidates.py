@@ -7,7 +7,7 @@ rule ID, the elements it is about, and the model facts that made it fire.
 This module is neutral by design, and holds no rules. The rules belong to a
 **Framework Package**, because a rule decides which lane sees a lead and a lane
 is a framework's own unit. STRIDE's rules therefore live in
-:mod:`katra.frameworks.stride.rules`. What is here is the shape a rule
+``frameworks/stride/lead_rules/``. What is here is the shape a rule
 takes, the shape a hit takes, and the fold that evaluates a package's whole
 table against the typed graph of one model.
 

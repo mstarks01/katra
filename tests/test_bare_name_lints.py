@@ -52,18 +52,6 @@ IMPORTERS = [*CODE, *source_files(*TESTS)]
 #: reader reaches each module the same way.
 KEPT: Mapping[str, str] = {
     "create_app": "the app factory of each web app, which its server or test calls",
-    "RULES": (
-        "the rule table of each Framework Package, one per package in PACKAGES,"
-        " which the registry reads"
-    ),
-    "PREDICATE_CLASSES": (
-        "the table of each Framework Package that gives each predicate its read"
-        " class, one per package in PACKAGES"
-    ),
-    "PREDICATE_READERS": (
-        "the table of each Framework Package that pairs a predicate with its"
-        " reader, one per package in PACKAGES"
-    ),
     "SUPPORTED_VERSION": (
         "the schema version of each config loader, which that loader checks"
         " against the file it reads"

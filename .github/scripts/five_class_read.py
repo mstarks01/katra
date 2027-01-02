@@ -153,13 +153,13 @@ PACKAGE = "{package}"
 #: The folders that hold the model text, as ``fnmatch`` patterns. A disclaimer of
 #: a package goes to the report and to no model, and it stands in one of them, so
 #: a change to it counts too. ``tests/test_five_class_read.py`` holds the folders
-#: to ``MODEL_TEXT`` of ``tests/source_tree.py``. The data file of a rule folder
-#: holds the question that each **Candidate** rule asks a lane agent.
+#: to ``MODEL_TEXT`` of ``tests/source_tree.py``. The data files of a framework
+#: folder count too: they hold the questions of the **Candidate** rules and the words
+#: of a catalog, and they select the notes that a lane reads.
 MODEL_TEXT = (
     "prompts/*",
     "frameworks/*",
     "domains/*",
-    "src/katra/frameworks/*/lead_rules/rules.toml",
 )
 
 #: The entry of a prompt read that gives the result of the read for
@@ -174,6 +174,7 @@ HELD = Path(__file__).with_name("held_wording.toml")
 HeldRule = Literal["spend", "money", "element-term", "boundary-term"]
 
 #: Each rule a held row may name, against what the rule is.
+# test-only: a person reads it, and a test holds its keys to the held rows.
 RULES: dict[HeldRule, str] = {
     "spend": "the SPEND lint of tests/test_history_prose_lints.py",
     "money": "the MONEY lint of tests/test_history_prose_lints.py",

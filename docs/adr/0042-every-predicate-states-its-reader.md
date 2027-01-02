@@ -14,8 +14,9 @@
   `authorization-grant`, and never its wording; and by
   [ADR 0182](0182-a-package-enters-by-a-code-edit-and-a-job-shows-a-model-only-what-it-selects.md), under which a package declares each
   predicate as `required`, `evidence` or `unused`, and the service derives the
-  readers of a predicate from that class. `predicate_readers` keeps only its
-  rule IDs
+  readers of a predicate from that class; and by
+  [ADR 0188](0188-a-folder-of-data-describes-a-framework.md), under which the
+  rules name each predicate that they read, and there is no `predicate_readers`
 
 ## Context
 
@@ -49,6 +50,10 @@ one answers for it.
 > package declares, and the gate refuses a predicate that is projected or not
 > registered and a rule that the package does not declare. No value is a
 > `NoRule`.
+
+> **Amended by [ADR 0188](0188-a-folder-of-data-describes-a-framework.md),
+> section 3.** There is no `predicate_readers`. The rules of the folder name each
+> predicate that they read, and each one is `required`.
 
 **A rule fires only on a stated value.** An `unknown` row is a question, and
 the lane already reads it as one. A rule that reads a credential places its

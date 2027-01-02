@@ -1,0 +1,182 @@
+# What ASVS is, as katra reads it. `katra.frameworks.folder` states what this file may
+# hold. The lanes are not here: each chapter of `catalog.json` is one lane, because the
+# guidance of the standard on applicability operates on a chapter.
+
+display_name = "OWASP ASVS"
+
+# The release of the standard. Each claim ID carries it, as the standard writes its own
+# references: v5.0.0-1.2.5.
+version = "5.0.0"
+
+# The licence of `catalog.json` and of the lane skills, which hold the texts of the
+# standard. NOTICE names each file.
+license = "CC-BY-SA-4.0"
+unit_text_credit = """
+Requirement texts: OWASP Application Security Verification Standard \
+(https://github.com/OWASP/ASVS), CC BY-SA 4.0."""
+
+# The version of the Candidate rules. Change it with each change of the leads that the
+# rules give for the same facts.
+candidate_rules_version = 1
+
+# Case 01: the critic wrote 19,165 output tokens, thinking included, for 110 drafts (174
+# a draft) on /v1, and 20,135 for 121 (166) end to end. 16,384 / 174 = 94, rounded down
+# to a multiple of ten: 90.
+critic_batch_size = 90
+
+# No `target_batch_size`: a lane rules on each requirement of its chapter at most once,
+# so the chapter bounds the output of a lane, whatever the size of the system.
+
+# No lane has a closing text: its scope table gives each selected requirement an entry.
+lane_closing = false
+
+# The predicates with no graph field that only a lane reads. The rules find where a
+# requirement applies, by a technology or a structure that the graph shows. So a stated
+# fact changes how a lane rules on a requirement, and never which ones it sees.
+evidence = [
+  "administrative-authority",
+  "authorization-grant",
+  "capacity-limits-concurrency",
+  "content-validation",
+  "credential-custody",
+  "credential-expiry",
+  "credential-lifetime",
+  "credential-revocation",
+  "credential-rotation",
+  "credential-sharing",
+  "destination-verification",
+  "failure-handling-fails-closed",
+  "failure-handling-recovers",
+  "mfa-requirement",
+  "origin-verification",
+  "physical-access",
+  "reachability-named-callers",
+  "represented-by",
+  "signature-verification",
+  "stored-copy-integrity",
+  "tenant-ownership",
+]
+# The ones that the framework has no use for, so that no lane gets a row of them.
+unused = []
+
+[catalog]
+# The reviewed bytes of `catalog.json`. For an intended edit, compare the new bytes with
+# the tag of the standard, and update this value in the same change.
+sha256 = "6cc52a42534e234d09cd16d5f389fd466ac254ec4bb9ce851954c3ed1b11fb21"
+# The requirements that ask for a document, so the description of the system can settle
+# them. Each one is in a section that the standard names as documentation. Two
+# requirements of those sections are not here, because they ask for no document: V11.1.3
+# asks for discovery tooling, and V15.1.2 for a software bill of materials.
+documents = [
+  "V2.1.1", "V2.1.2", "V2.1.3",
+  "V3.1.1",
+  "V5.1.1",
+  "V6.1.1", "V6.1.2", "V6.1.3",
+  "V7.1.1", "V7.1.2", "V7.1.3",
+  "V8.1.1", "V8.1.2", "V8.1.3", "V8.1.4",
+  "V11.1.1", "V11.1.2", "V11.1.4",
+  "V13.1.1", "V13.1.2", "V13.1.3", "V13.1.4",
+  "V14.1.1", "V14.1.2",
+  "V15.1.1", "V15.1.3", "V15.1.4", "V15.1.5",
+  "V16.1.1",
+]
+
+# Each Reference Note of `notes/`, one for each question of applicability that comes
+# back, and the rules that select it. Each rule selects one note or more.
+[notes]
+injection-sinks-and-context = [
+  "encoding-and-sanitization-database",
+  "encoding-and-sanitization-rich-text-input",
+]
+xml-and-parser-surface = ["encoding-and-sanitization-xml-parser"]
+where-the-rule-is-enforced = [
+  "validation-and-business-logic-client-side-code",
+  "validation-and-business-logic-multi-step-flow",
+  "validation-and-business-logic-crossing-from-an-entity",
+]
+browser-delivered-controls = [
+  "web-frontend-security-browser-frontend",
+  "web-frontend-security-cookies",
+]
+cross-origin-and-handshake = [
+  "web-frontend-security-cors",
+  "api-and-web-service-websocket",
+]
+untrusted-file-intake = ["file-handling-file-upload"]
+proving-identity = [
+  "authentication-authentication",
+  "authentication-password-auth",
+]
+session-and-token-lifetime = [
+  "session-management-sessions",
+  "self-contained-tokens-self-contained-tokens",
+]
+delegated-authorization = ["oauth-and-oidc-oauth"]
+algorithms-and-key-custody = ["cryptography-encryption"]
+sensitive-data-in-the-client = ["data-protection-browser-frontend"]
+who-may-reach-what = [
+  "authorization-privileged-role",
+  "authorization-shared-account",
+]
+the-channel-itself = [
+  "secure-communication-transport",
+  "secure-communication-unverified-transit",
+]
+where-the-secret-lives = ["configuration-secret-material"]
+code-you-did-not-write = ["secure-coding-and-architecture-third-party-component"]
+what-reaches-the-log = [
+  "security-logging-and-error-handling-log-or-audit-trail",
+  "security-logging-and-error-handling-write-with-no-record",
+]
+real-time-media-and-signalling = ["webrtc-real-time-media"]
+
+# Each Worked Case of `cases/`, and the rules that select it. The cases teach how to rule
+# on applicability, and three of the six keep a reader from a pass that katra cannot
+# reach. Rules of several lanes can select one case.
+[cases]
+applies-and-the-input-cannot-settle-it = [
+  "authentication-password-auth",
+  "session-management-sessions",
+  "encoding-and-sanitization-database",
+  "data-protection-classified-store",
+]
+a-stated-control-is-not-a-verification = [
+  "cryptography-encryption",
+  "authentication-authentication",
+  "self-contained-tokens-self-contained-tokens",
+  # The case's own example is "all traffic is TLS 1.3", which is this
+  # lane's subject stated in the submitter's own words.
+  "secure-communication-transport",
+]
+the-chapter-does-not-reach-this-system = [
+  "web-frontend-security-browser-frontend",
+  "web-frontend-security-cors",
+  "api-and-web-service-websocket",
+  # The chapter most systems genuinely do not have, which is what this
+  # case is about.
+  "webrtc-real-time-media",
+]
+the-neighbouring-chapters-requirement = [
+  "oauth-and-oidc-oauth",
+  "validation-and-business-logic-client-side-code",
+  # The case's worked example is a ruling that belongs to authorization
+  # and was nearly filed under authentication.
+  "authorization-privileged-role",
+]
+the-requirement-that-asks-for-a-document = [
+  "file-handling-file-upload",
+  "validation-and-business-logic-multi-step-flow",
+  "encoding-and-sanitization-rich-text-input",
+  # Both chapters open with a documentation requirement, which is what
+  # this case exists to stop an agent skipping.
+  "configuration-secret-material",
+  "secure-coding-and-architecture-third-party-component",
+]
+one-fact-two-chapters = [
+  "web-frontend-security-cookies",
+  "data-protection-browser-frontend",
+  "encoding-and-sanitization-xml-parser",
+  # A shared account is one fact that rules in two chapters: where the
+  # secret lives, and why the log cannot attribute the action.
+  "security-logging-and-error-handling-log-or-audit-trail",
+]

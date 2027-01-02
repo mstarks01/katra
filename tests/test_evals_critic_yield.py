@@ -420,10 +420,8 @@ def _report_with(case, threats):
     """A minimal report carrying the given threats, as the modes build one."""
     from datetime import UTC, datetime
 
-    from katra.frameworks.stride.record import (
-        STRIDE_VERSION,
-        StrideAnalysis,
-    )
+    from katra.frameworks import PACKAGES
+    from katra.frameworks.stride.record import StrideAnalysis
     from katra.report import (
         FrameworkSelection,
         InputRef,
@@ -449,7 +447,7 @@ def _report_with(case, threats):
         analyses=[
             StrideAnalysis(
                 framework="stride",
-                framework_version=STRIDE_VERSION,
+                framework_version=PACKAGES["stride"].version,
                 disclaimer="Scripted for the critic-yield CLI test.",
                 claims=claims,
                 rejected_claims=[],

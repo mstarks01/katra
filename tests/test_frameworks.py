@@ -586,7 +586,7 @@ def test_a_file_name_of_dots_fails_the_gate(tmp_path):
     root = _stride_folder(tmp_path)
     (root / "..md").write_text("text\n", encoding="utf-8")
 
-    with pytest.raises(FrameworkPackageError, match="unread Markdown"):
+    with pytest.raises(FrameworkPackageError, match="unread files"):
         validate_package(PACKAGES["stride"], root)
 
 

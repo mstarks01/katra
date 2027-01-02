@@ -41,8 +41,7 @@ from katra.frameworks import (
     target_batch_sizes,
     target_batches,
 )
-from katra.frameworks.stride import LANE_TARGET_TYPES, lane_targets
-from katra.frameworks.stride.record import CATEGORY_LETTERS, ThreatProposals
+from katra.frameworks.stride.record import ThreatProposals
 from katra.graph_api import RecordGraph
 from katra.jobs import JobFailure, PipelineCompleted, failure_of
 from katra.markdown_loader import MarkdownLoader
@@ -98,36 +97,35 @@ def test_a_target_batch_holds_at_most_its_size_of_targets_in_model_order():
 
 
 def test_stride_lanes_analyze_the_types_that_the_reading_editor_names():
-    """Each known element type selects the lanes whose letters the reading
-    editor's table gives it, the letters that apply in one case included."""
-    table = STRIDE.element_categories
-    assert table is not None
-    prefixes = {
-        "external_entity": "entity",
-        "process": "process",
-        "data_store": "store",
+    """STRIDE for each element gives each type these categories. R applies to a data
+    store only in one case."""
+    assert STRIDE.element_categories is not None
+    letters = {
+        element_type: ("".join(row.letters), "".join(row.conditional))
+        for element_type, row in STRIDE.element_categories.by_type.items()
     }
-    for element_type, row in table.by_type.items():
-        letters = {*row.letters, *row.conditional}
-        lanes = {
-            CATEGORY_LETTERS[lane]
-            for lane, types in LANE_TARGET_TYPES.items()
-            if prefixes[element_type] in types
-        }
-        assert lanes == letters, element_type
+    assert letters == {
+        "external_entity": ("SR", ""),
+        "process": ("STRIDE", ""),
+        "data_store": ("TID", "R"),
+    }
+
+
+def _targets(graph, lane):
+    return STRIDE.target_batches.targets(graph, lane)
 
 
 def test_the_targets_of_a_lane_are_its_elements_and_flows_in_model_order():
     model = valid_model()
 
-    assert lane_targets(RecordGraph.of_projected(model, None), "spoofing") == (
+    assert _targets(RecordGraph.of_projected(model, None), "spoofing") == (
         CUSTOMER,
         WEB_APP,
     )
-    assert lane_targets(
+    assert _targets(
         RecordGraph.of_projected(model, None), "elevation-of-privilege"
     ) == (WEB_APP,)
-    assert lane_targets(RecordGraph.of_projected(model, None), "tampering") == (
+    assert _targets(RecordGraph.of_projected(model, None), "tampering") == (
         WEB_APP,
         STORE,
         *(flow.id for flow in model.data_flows),

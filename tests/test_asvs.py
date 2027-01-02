@@ -58,15 +58,7 @@ from katra.frameworks import (
     schemas_for,
     selectable_without_options,
 )
-from katra.frameworks.asvs.catalog import (
-    ASVS_VERSION,
-    CHAPTERS,
-    LANES,
-    REQUIREMENTS,
-    AsvsChapter,
-    AsvsLevel,
-    requirements_for,
-)
+from katra.frameworks.asvs.catalog import ASVS_VERSION, CATALOG, AsvsChapter, AsvsLevel
 from katra.frameworks.asvs.record import (
     AsvsAnalysis,
     AsvsOptions,
@@ -102,7 +94,7 @@ STRIDE = PACKAGES["stride"]
 ASVS_ROOT = REPO_ROOT / "frameworks" / "asvs"
 
 package_loader = MarkdownLoader(ASVS_ROOT)
-RULES_TOML = REPO_ROOT / "src/katra/frameworks/asvs/lead_rules/rules.toml"
+RULES_TOML = REPO_ROOT / "frameworks/asvs/lead_rules/rules.toml"
 
 
 def lead_rule(rule_id: str) -> Rule:
@@ -185,19 +177,21 @@ def test_every_rule_names_a_lane_this_package_declares():
 
 def test_the_catalog_is_the_published_standard():
     assert ASVS.version == ASVS_VERSION == "5.0.0"
-    assert len(REQUIREMENTS) == 345
-    assert len(CHAPTERS) == 17
-    assert len(requirements_for(1)) == 70
-    assert len(requirements_for(2)) == 70 + 183
-    assert len(requirements_for(3)) == 345
+    assert len(CATALOG.requirements) == 345
+    assert len(CATALOG.chapters) == 17
+    assert len(CATALOG.requirements_for(1)) == 70
+    assert len(CATALOG.requirements_for(2)) == 70 + 183
+    assert len(CATALOG.requirements_for(3)) == 345
 
 
 def test_one_lane_is_one_chapter_in_the_standards_own_order():
-    assert ASVS.lanes == LANES
-    assert [chapter.id for chapter in CHAPTERS] == [f"V{n}" for n in range(1, 18)]
+    assert ASVS.lanes == tuple(one.lane for one in CATALOG.chapters)
+    assert [chapter.id for chapter in CATALOG.chapters] == [
+        f"V{n}" for n in range(1, 18)
+    ]
 
 
-@pytest.mark.parametrize("lane", LANES)
+@pytest.mark.parametrize("lane", ASVS.lanes)
 def test_each_lane_skill_publishes_its_chapters_whole_requirement_set(lane):
     """The prompt's roster and the catalog are one list, checked rather than trusted.
 
@@ -206,11 +200,11 @@ def test_each_lane_skill_publishes_its_chapters_whole_requirement_set(lane):
     would ask an agent to rule on a set the block would then call incomplete.
     """
     skill = package_loader.load(lane_skill_doc(lane))
-    for requirement in requirements_for(3, lane):
+    for requirement in CATALOG.requirements_for(3, lane):
         assert f"**{requirement.id}** (L{requirement.level})" in skill
 
 
-@pytest.mark.parametrize("lane", LANES)
+@pytest.mark.parametrize("lane", ASVS.lanes)
 def test_each_lane_skill_carries_the_roster_the_catalog_composes(lane):
     """The roster on disk is what ``roster.py`` builds, byte for byte.
 
@@ -233,7 +227,7 @@ def test_each_lane_skill_carries_the_roster_the_catalog_composes(lane):
     )
 
 
-@pytest.mark.parametrize("lane", LANES)
+@pytest.mark.parametrize("lane", ASVS.lanes)
 def test_regenerating_a_skill_would_change_nothing(lane):
     """The whole file round-trips, not only the block inside it.
 
@@ -250,7 +244,7 @@ def test_regenerating_a_skill_would_change_nothing(lane):
     assert replace_roster(skill, roster_block(lane)) == skill
 
 
-@pytest.mark.parametrize("lane", LANES)
+@pytest.mark.parametrize("lane", ASVS.lanes)
 def test_each_lane_skill_quotes_the_catalogs_own_requirement_text(lane):
     """The roster is the catalog's words, not a paraphrase of them.
 
@@ -264,7 +258,7 @@ def test_each_lane_skill_quotes_the_catalogs_own_requirement_text(lane):
     are generated from the catalog, this is what keeps the second copy honest.
     """
     skill = package_loader.load(lane_skill_doc(lane))
-    for requirement in requirements_for(3, lane):
+    for requirement in CATALOG.requirements_for(3, lane):
         line = f"- **{requirement.id}** (L{requirement.level}) — {requirement.text}"
         assert line in skill, (
             f"{lane}/skill.md states {requirement.id} with text that is not the"
@@ -279,7 +273,11 @@ def test_each_level_carries_the_share_the_standard_states():
     This checks the split behind them, which is what a catalog from another
     release would get wrong while still summing to 345.
     """
-    assert dict(Counter(req.level for req in REQUIREMENTS)) == {1: 70, 2: 183, 3: 92}
+    assert dict(Counter(req.level for req in CATALOG.requirements)) == {
+        1: 70,
+        2: 183,
+        3: 92,
+    }
 
 
 def test_the_chapters_are_5_0s_own_and_carry_no_4_x_survivor():
@@ -290,7 +288,7 @@ def test_the_chapters_are_5_0s_own_and_carry_no_4_x_survivor():
     like ``Stored Cryptography`` — is a previous release wearing this one's
     version string.
     """
-    assert [chapter.name for chapter in CHAPTERS] == [
+    assert [chapter.name for chapter in CATALOG.chapters] == [
         "Encoding and Sanitization",
         "Validation and Business Logic",
         "Web Frontend Security",
@@ -370,7 +368,7 @@ def test_no_corpus_document_restates_the_catalog(kind, name):
 
     published = {
         shingle
-        for requirement in REQUIREMENTS
+        for requirement in CATALOG.requirements
         for shingle in _shingles(requirement.text)
     }
     shared = _shingles(text) & published
@@ -996,7 +994,7 @@ def test_the_disclaimer_states_the_compliance_boundary():
     assert "reports no pass" in disclaimer
 
 
-@pytest.mark.parametrize("lane", LANES)
+@pytest.mark.parametrize("lane", ASVS.lanes)
 def test_no_lane_skill_calls_a_run_compliance(lane):
     """A level-filtered run is a partial verification, never a compliance result."""
     skill = package_loader.load(lane_skill_doc(lane))
@@ -1013,7 +1011,7 @@ def test_the_package_root_carries_no_stray_markdown():
         Path("output.md"),
         *(
             Path("lanes") / lane / f"{doc}.md"
-            for lane in LANES
+            for lane in ASVS.lanes
             for doc in ("skill", "exemplars")
         ),
         # Derived from the knowledge tables rather than listed, so a document
@@ -1054,16 +1052,13 @@ class TestAJobDefersWhatItsInputCannotSettle:
         )
 
     def test_each_documentation_requirement_sits_in_a_documentation_section(self):
-        from katra.frameworks.asvs.catalog import (
-            DOCUMENTATION_REQUIREMENTS,
-            REQUIREMENTS,
-        )
+        from katra.frameworks.asvs.catalog import CATALOG
 
-        sections = {req.id: req.section_name for req in REQUIREMENTS}
+        sections = {req.id: req.section_name for req in CATALOG.requirements}
         in_sections = {req for req, name in sections.items() if "Documentation" in name}
 
-        assert DOCUMENTATION_REQUIREMENTS <= in_sections
-        assert in_sections - DOCUMENTATION_REQUIREMENTS == {"V11.1.3", "V15.1.2"}
+        assert CATALOG.documents <= in_sections
+        assert in_sections - CATALOG.documents == {"V11.1.3", "V15.1.2"}
 
     def test_a_documentation_requirement_is_settled_by_prose(self):
         """A documentation requirement asks for a document, so code reads its
@@ -1185,7 +1180,7 @@ class TestAJobDefersWhatItsInputCannotSettle:
 
     def test_a_deferred_requirement_reaches_scope_with_its_reason(self):
         entries = AsvsAnalysis.scope_entries(
-            lanes=list(LANES),
+            lanes=list(ASVS.lanes),
             claims=[],
             options={"level": 1},
             deferred={"V1.2.4": "code"},
@@ -1204,7 +1199,7 @@ class TestAJobDefersWhatItsInputCannotSettle:
     def test_a_refused_precondition_still_wins(self):
         """A lane that never ran cannot have deferred anything."""
         entries = AsvsAnalysis.scope_entries(
-            lanes=list(LANES),
+            lanes=list(ASVS.lanes),
             claims=[],
             options={"level": 1},
             refusal=ScopeRefusal("not-applicable", "not a web application"),
@@ -1523,7 +1518,7 @@ class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
 
     def test_an_evidence_rejection_covers_its_requirement(self):
         entries = AsvsAnalysis.scope_entries(
-            lanes=list(LANES),
+            lanes=list(ASVS.lanes),
             claims=[self._rejected("V1.2.4", "evidence")],
             options={"level": 1},
             refusal=None,
@@ -1536,7 +1531,7 @@ class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
     @pytest.mark.parametrize("cause", ["reasoning", "lane", "duplicate"])
     def test_a_rejection_that_does_not_rule_leaves_it_not_raised(self, cause):
         entries = AsvsAnalysis.scope_entries(
-            lanes=list(LANES),
+            lanes=list(ASVS.lanes),
             claims=[self._rejected("V1.2.4", cause)],
             options={"level": 1},
             refusal=None,
@@ -1551,7 +1546,7 @@ class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
         """The two readers of *is this requirement ruled* cannot disagree."""
         rejected = self._rejected("V1.2.4", "lane")
         entries = AsvsAnalysis.scope_entries(
-            lanes=list(LANES),
+            lanes=list(ASVS.lanes),
             claims=[rejected],
             options={"level": 1},
             refusal=None,
@@ -1591,7 +1586,7 @@ class TestABlockWrittenBeforeTheCauseWasReadStillLoads:
         # Built with the evidence cause covering the requirement, so no entry
         # lists it.
         entries = AsvsAnalysis.scope_entries(
-            lanes=list(LANES),
+            lanes=list(ASVS.lanes),
             claims=[as_evidence],
             options={"level": 1},
             refusal=None,
@@ -1615,36 +1610,6 @@ class TestABlockWrittenBeforeTheCauseWasReadStillLoads:
         ]
 
 
-class TestTheCatalogCarriesItsOwnProvenance:
-    """The loader compares its pinned version and digest to the payload (#659)."""
-
-    def test_the_shipped_catalog_matches_both_pins(self):
-        from katra.frameworks.asvs import catalog
-
-        assert (
-            catalog.provenance_issues(catalog._PAYLOAD_VERSION, catalog._PAYLOAD_SHA256)
-            == []
-        )
-
-    def test_a_payload_from_another_release_is_refused(self):
-        from katra.frameworks.asvs.catalog import (
-            CATALOG_SHA256,
-            provenance_issues,
-        )
-
-        (issue,) = provenance_issues("4.0.3", CATALOG_SHA256)
-        assert "4.0.3" in issue and "5.0.0" in issue
-
-    def test_an_edit_that_keeps_the_version_is_refused(self):
-        from katra.frameworks.asvs.catalog import (
-            ASVS_VERSION,
-            provenance_issues,
-        )
-
-        (issue,) = provenance_issues(ASVS_VERSION, "0" * 64)
-        assert "CATALOG_SHA256" in issue
-
-
 class TestTheScopeLineNamesTheUnitsAtTheLevel:
     """#659: the roster carries every level; the scope line names the selected one."""
 
@@ -1652,7 +1617,8 @@ class TestTheScopeLineNamesTheUnitsAtTheLevel:
         units = ASVS.record.units_for({"level": 1}, "authentication")
 
         assert units == tuple(
-            requirement.id for requirement in requirements_for(1, "authentication")
+            requirement.id
+            for requirement in CATALOG.requirements_for(1, "authentication")
         )
         assert all(requirement_of(asvs_claim_id(u)) == u for u in units)
 
@@ -1746,7 +1712,7 @@ class TestAnUndecidedPreconditionIsItsOwnScopeState:
 
     def test_every_requirement_reads_undecidable_with_the_reason(self):
         entries = AsvsAnalysis.scope_entries(
-            lanes=list(LANES),
+            lanes=list(ASVS.lanes),
             claims=[],
             options={"level": 1},
             refusal=ScopeRefusal(
@@ -1804,22 +1770,24 @@ class TestTheCriticGetsTheRequirementsOwnWords:
     exploited."""
 
     def test_the_record_hands_over_the_catalog_text(self):
-        from katra.frameworks.asvs.catalog import requirement_text
+        from katra.frameworks.asvs.catalog import CATALOG
 
         draft = sample_asvs_claim("v5.0.0-6.2.1", "authentication")
 
-        assert ASVS.record.unit_text(draft) == requirement_text("V6.2.1")
-        assert requirement_text("V6.2.1").startswith("Verify that")
+        assert ASVS.record.unit_text(draft) == CATALOG.requirement_text("V6.2.1")
+        assert CATALOG.requirement_text("V6.2.1").startswith("Verify that")
 
     def test_an_unknown_identifier_hands_over_nothing(self):
-        from katra.frameworks.asvs.catalog import requirement_text
+        from katra.frameworks.asvs.catalog import CATALOG
 
-        assert requirement_text("V6.99.99") == ""
+        assert CATALOG.requirement_text("V6.99.99") == ""
 
     def test_every_published_requirement_has_text(self):
-        from katra.frameworks.asvs.catalog import requirement_text
+        from katra.frameworks.asvs.catalog import CATALOG
 
-        assert all(requirement_text(req.id) for req in requirements_for(3))
+        assert all(
+            CATALOG.requirement_text(req.id) for req in CATALOG.requirements_for(3)
+        )
 
 
 class TestADraftStatesItsDirection:
@@ -2059,7 +2027,7 @@ class TestEachLaneAsksForItsOwnUnits:
         assert all(knows(lane, key) for key in keys)
 
     def test_the_enums_together_hold_every_published_requirement(self):
-        from katra.frameworks.asvs.catalog import requirements_for
+        from katra.frameworks.asvs.catalog import CATALOG
 
         offered = {
             (lane, key)
@@ -2068,7 +2036,8 @@ class TestEachLaneAsksForItsOwnUnits:
         }
 
         published = {
-            (requirement.lane, requirement.key) for requirement in requirements_for(3)
+            (requirement.lane, requirement.key)
+            for requirement in CATALOG.requirements_for(3)
         }
 
         assert offered == published

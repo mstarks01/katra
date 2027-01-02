@@ -1944,6 +1944,13 @@ repeat the text. The service applies the rules again each time it reads the fold
 So a file that changes after the start and breaks a rule can stop a job, and no
 model reads it.
 
+**`KATRA_FRAMEWORKS_DIR` moves only the Markdown texts.** The service reads
+`framework.toml`, the rules and the catalog of a framework from the folder of the
+install. The other folder can leave these files out. If it holds one, the file must be
+equal to the file of the install, and no link. The service does not start where one
+differs, or where a folder holds a file that no part of the service reads. See
+[ADR 0188](adr/0188-a-folder-of-data-describes-a-framework.md).
+
 A variable **picks which file is read**; it never layers a second file over the
 first. A set-but-empty value is a deploy mistake and raises rather than
 falling back to a default. Unset, the default is this checkout's top-level

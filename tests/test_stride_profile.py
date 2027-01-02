@@ -2,7 +2,7 @@
 
 ``docs/STRIDE-Profile.md`` says which of this service's STRIDE decisions are the
 published method's and which are this repository's. That is what
-``STRIDE_VERSION`` names a version of, and a document nothing checks is how a
+the ``version`` of ``framework.toml`` names, and a document nothing checks is how a
 version comes to name something that has moved.
 
 **Only the decidable half.** Whether "one category per finding" is argued well is
@@ -23,8 +23,8 @@ import pytest
 
 from evals.harness.paths import REPO_ROOT
 from katra.actions import ACTION_VERBS
-from katra.frameworks import package_for
-from katra.frameworks.stride.record import LANES_OF_VERB, STRIDE_VERSION
+from katra.frameworks import PACKAGES, package_for
+from katra.frameworks.stride.record import LANES_OF_VERB
 
 PROFILE = REPO_ROOT / "docs" / "STRIDE-Profile.md"
 
@@ -91,6 +91,6 @@ def test_the_deviations_it_claims_are_deviations_the_code_makes(profile):
 
 
 def test_the_version_the_document_says_it_describes_still_exists():
-    """`STRIDE_VERSION` is the field; this document is what it versions."""
-    assert STRIDE_VERSION
-    assert "STRIDE_VERSION" in PROFILE.read_text(encoding="utf-8")
+    """`version` of `framework.toml` is the field; this document is what it versions."""
+    assert PACKAGES["stride"].version
+    assert "frameworks/stride/framework.toml" in PROFILE.read_text(encoding="utf-8")

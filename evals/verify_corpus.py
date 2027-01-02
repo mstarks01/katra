@@ -80,7 +80,7 @@ from katra.claims import (
 from katra.file_reads import read_json, read_json_object
 from katra.file_writes import replace_file
 from katra.frameworks import PACKAGES, run_precondition
-from katra.frameworks.asvs.catalog import ASVS_LEVELS, requirements_for
+from katra.frameworks.asvs.catalog import ASVS_LEVELS, CATALOG
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.graph_api import RecordGraph, SystemGraph, graph_elements
 from katra.grounding import verify_quote
@@ -296,7 +296,7 @@ def _asvs_record_issues(
     if level not in ASVS_LEVELS:
         yield f"{where} sits in a case whose asvs options declare no legal level"
         return
-    known = {req.id for req in requirements_for(level, chapter)}
+    known = {req.id for req in CATALOG.requirements_for(level, chapter)}
     if record["requirement"] not in known:
         yield (
             f"{where} requirement {record['requirement']!r} is not in the"

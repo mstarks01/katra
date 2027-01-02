@@ -15,7 +15,7 @@ there.
 from __future__ import annotations
 
 from evals.harness.paths import REPO_ROOT
-from katra.frameworks.stride import CASES, NOTES, STRIDE
+from katra.frameworks.stride import STRIDE
 from katra.knowledge import (
     MAX_DOCUMENTS,
     compose_cases,
@@ -32,12 +32,12 @@ loader = MarkdownLoader(REPO_ROOT / "frameworks" / "stride")
 
 def select_notes(fired) -> tuple[str, ...]:
     """STRIDE's reference notes for one lane's fired rules."""
-    return select_documents(NOTES, fired, MAX_DOCUMENTS, ())
+    return select_documents(STRIDE.knowledge.notes, fired, MAX_DOCUMENTS, ())
 
 
 def select_cases(fired) -> tuple[str, ...]:
     """STRIDE's worked cases for one lane's fired rules."""
-    return select_documents(CASES, fired, MAX_DOCUMENTS, ())
+    return select_documents(STRIDE.knowledge.cases, fired, MAX_DOCUMENTS, ())
 
 
 class TestSelection:
@@ -80,7 +80,9 @@ class TestSelection:
             "identity-at-a-boundary",
             "callback-and-webhook-trust",
         )
-        assert select_documents(NOTES, fired, 1, ()) == ("identity-at-a-boundary",)
+        assert select_documents(STRIDE.knowledge.notes, fired, 1, ()) == (
+            "identity-at-a-boundary",
+        )
 
     def test_selection_is_stable_across_calls(self):
         """Two runs over one model must send byte-identical instructions.
@@ -108,9 +110,12 @@ class TestSelection:
         best = select_notes(fired)[0]
 
         assert best == "identity-at-a-boundary"
-        assert select_documents(NOTES, fired, MAX_DOCUMENTS, seen=[best])[0] == best, (
-            "a two-rule match lost its place to a one-rule match"
-        )
+        assert (
+            select_documents(STRIDE.knowledge.notes, fired, MAX_DOCUMENTS, seen=[best])[
+                0
+            ]
+            == best
+        ), "a two-rule match lost its place to a one-rule match"
 
     def test_a_tie_goes_to_material_the_job_has_not_sent(self):
         """The whole of what ``seen`` gives: the order of a tie.
@@ -121,10 +126,10 @@ class TestSelection:
         tie decides what stays.
         """
         tied = {"spoofing-unverified-boundary-auth"}
-        first = select_documents(CASES, tied, 1, ())
+        first = select_documents(STRIDE.knowledge.cases, tied, 1, ())
 
         assert first == ("unknown-is-not-absent",)
-        assert select_documents(CASES, tied, 1, seen=first) == (
+        assert select_documents(STRIDE.knowledge.cases, tied, 1, seen=first) == (
             "stated-control-outside-the-model",
         )
 
@@ -137,7 +142,7 @@ class TestSelection:
         one, so that the order of the lanes decides what each one gets.
         """
         boundary = {"spoofing-unverified-boundary-auth"}
-        run = select_per_lane(CASES, [boundary, boundary, boundary], 1)
+        run = select_per_lane(STRIDE.knowledge.cases, [boundary, boundary, boundary], 1)
 
         assert run == [
             ("unknown-is-not-absent",),
@@ -146,7 +151,7 @@ class TestSelection:
             # and the third lane repeats rather than receiving nothing.
             ("unknown-is-not-absent",),
         ]
-        assert run == select_per_lane(CASES, [boundary] * 3, 1)
+        assert run == select_per_lane(STRIDE.knowledge.cases, [boundary] * 3, 1)
 
     def test_an_unknown_rule_id_selects_nothing_rather_than_raising(self):
         """A rule with no material is a gap in the corpus, not a failed job.
@@ -204,6 +209,6 @@ class TestTheCorpusCannotBecomeEvidence:
         the catalog and is refused by the resolution seam, rather than
         resolving to something.
         """
-        for name in (*NOTES, *CASES):
+        for name in (*STRIDE.knowledge.notes, *STRIDE.knowledge.cases):
             assert not name.startswith(("unknown:", "crossing:"))
             assert ":" not in name

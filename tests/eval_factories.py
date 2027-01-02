@@ -36,7 +36,6 @@ from katra.claims import (
 )
 from katra.frameworks import PACKAGES
 from katra.frameworks.stride.record import (
-    STRIDE_VERSION,
     AttackerPosition,
     DraftThreat,
     StrideCategory,
@@ -322,7 +321,7 @@ def draft_threat(
     return DraftThreat(
         id=PACKAGES["stride"].compose_id(category, sequence),
         framework="stride",
-        framework_version=STRIDE_VERSION,
+        framework_version=PACKAGES["stride"].version,
         category=category,
         title=title,
         description=f"{title} Details for the scorer's adjudication step.",

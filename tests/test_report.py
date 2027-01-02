@@ -1052,8 +1052,7 @@ class TestAnalysisMarks:
         another package owns from a mark nobody declared. Both are dropped in
         silence.
 
-        This is the table check the framework axis already runs for
-        ``CONTENT_LICENSE`` against ``PACKAGES``, one axis over. It is derived
+        This is a table check over each registered package. It is derived
         from the registry rather than listed, so a package that arrives with a
         mark of its own is covered by this test existing.
         """

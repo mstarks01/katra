@@ -974,6 +974,15 @@ CONFIG_DEFAULT_READERS: dict[Site, str] = {
     ("src/katra/deployment.py", MODULE_OWNER): (
         "``CONFIG_PATHS`` pairs each default with its variable here"
     ),
+    ("src/katra/frameworks/folder.py", "load_folder"): (
+        "katra reads the data files of a framework from the install only"
+    ),
+    ("src/katra/frameworks/__init__.py", "_disk_issues"): (
+        "the gate compares the data files of the folder in use with the install"
+    ),
+    ("src/katra/frameworks/asvs/roster.py", MODULE_OWNER): (
+        "the command writes the lane texts of this repository"
+    ),
 }
 
 
@@ -2256,12 +2265,7 @@ def _walks_the_scoped_controls(node: ast.AST) -> bool:
 
 
 def _reads_a_unit_text(node: ast.AST) -> bool:
-    return (
-        _calls(node, "requirement_text")
-        or _calls(node, "published_text")
-        or _loads(node, "_TEXT_BY_ID")
-        or _loads(node, "_NAME_BY_ID")
-    )
+    return _calls(node, "requirement_text") or _calls(node, "published_text")
 
 
 def _marks_a_read_back(node: ast.AST) -> bool:
@@ -2283,10 +2287,6 @@ def _opens_an_answered_row(node: ast.AST) -> bool:
         )
         for keyword in node.keywords
     )
-
-
-def _reads_a_requirement_level(node: ast.AST) -> bool:
-    return _calls(node, "requirement_level") or _loads(node, "_LEVEL_BY_ID")
 
 
 #: The admission bounds a job is held to.
@@ -3466,6 +3466,9 @@ ONE_READERS: dict[str, _OneReader] = {
             ("src/katra/frameworks/__init__.py", "__post_init__"): (
                 "the package refuses a size below one and cuts no batch"
             ),
+            ("src/katra/frameworks/folder.py", "packaged"): (
+                "it copies the size of the folder into the package, and cuts no batch"
+            ),
         },
         "src/",
     ),
@@ -4111,11 +4114,8 @@ ONE_READERS: dict[str, _OneReader] = {
         _reads_a_unit_text,
         ("src/katra/frameworks/asvs/record.py", "text_of_unit"),
         {
-            ("src/katra/frameworks/asvs/catalog.py", "requirement_text"): (
-                "the package's catalog reader, which text_of_unit calls"
-            ),
-            ("src/katra/frameworks/asvs/catalog.py", "published_text"): (
-                "the package's catalog reader of each grain, which text_of_unit calls"
+            ("src/katra/frameworks/folder.py", "published_text"): (
+                "the catalog's reader of each grain, which text_of_unit calls"
             ),
             ("evals/build_review_docs.py", "_standard"): (
                 "the review documents of one package's corpus read that"
@@ -4194,11 +4194,19 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "how a published catalog ranks a requirement": _OneReader(
-        _reads_a_requirement_level,
+        lambda node: (
+            _loads(node, "REQUIREMENT_BANDS") or _loads_attribute(node, "by_id")
+        ),
         ("src/katra/frameworks/asvs/catalog.py", "requirement_band"),
         {
-            ("src/katra/frameworks/asvs/catalog.py", "requirement_level"): (
-                "the level lookup that requirement_band calls"
+            ("src/katra/frameworks/asvs/__init__.py", MODULE_OWNER): (
+                "the package declares the labels of its bands"
+            ),
+            ("src/katra/frameworks/folder.py", "publishes"): (
+                "it says whether the catalog holds a requirement, and ranks none"
+            ),
+            ("src/katra/frameworks/folder.py", "requirement_text"): (
+                "it gives the words of a requirement, and ranks none"
             ),
         },
         "",

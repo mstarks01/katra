@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Literal, get_args
+from typing import Literal
+
+from pydantic import ConfigDict, with_config
 
 from katra.question_kinds import KindAnswer
 
@@ -27,10 +29,6 @@ QuestionScope = Literal["element", "system", "either"]
 #: to :data:`~katra.answer_forms.YES_NO`.
 LineChoice = Literal["yes", "no"]
 
-QUESTION_SCOPES: tuple[QuestionScope, ...] = get_args(QuestionScope)
-#: The forms a question line takes: the forms of a question kind.
-LINE_FORMS: tuple[KindAnswer, ...] = get_args(KindAnswer)
-LINE_CHOICES: tuple[LineChoice, ...] = get_args(LineChoice)
 
 #: Where an ``element`` or ``either`` line puts the element's words.
 PLACEHOLDER = "{element}"
@@ -51,6 +49,7 @@ _SECOND_QUESTION = re.compile(
 )
 
 
+@with_config(ConfigDict(extra="forbid"))
 @dataclass(frozen=True)
 class FollowUp:
     """The text question that a ``choice`` line asks next, on one choice.
@@ -62,6 +61,7 @@ class FollowUp:
     opens_on: LineChoice
 
 
+@with_config(ConfigDict(extra="forbid"))
 @dataclass(frozen=True)
 class QuestionLine:
     """One unit's question, its scope and the kind of its answer form."""

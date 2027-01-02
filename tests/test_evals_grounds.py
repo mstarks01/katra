@@ -24,8 +24,9 @@ from katra.claims import (
     UnverifiedGround,
 )
 from katra.fan_in import DraftJoinError, fan_in
+from katra.frameworks import PACKAGES
 from katra.frameworks.stride import STRIDE
-from katra.frameworks.stride.record import STRIDE_VERSION, DraftThreat
+from katra.frameworks.stride.record import DraftThreat
 from katra.graph_api import RecordGraph
 from tests.eval_factories import draft_threat
 from tests.factories import sample_proposal, valid_model
@@ -80,7 +81,7 @@ def draft_payload(*, grounds: list[dict]) -> dict:
     return {
         "id": "S-01",
         "framework": "stride",
-        "framework_version": STRIDE_VERSION,
+        "framework_version": PACKAGES["stride"].version,
         "category": "spoofing",
         "title": "A title.",
         "description": "A description.",

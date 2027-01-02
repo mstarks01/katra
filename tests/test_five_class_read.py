@@ -21,6 +21,7 @@ from evals.harness.submit import run_command
 from katra.claims import FrameworkName
 from katra.frameworks import (
     CRITIC_DOC,
+    DATA_FILES,
     LANE_CLOSING_DOC,
     OUTPUT_DOC,
     PACKAGES,
@@ -478,11 +479,13 @@ def test_a_pair_has_one_home():
     assert len(TABLE["reader"]) == len({row["module"] for row in TABLE["reader"]})
 
 
-@pytest.mark.parametrize(
-    "pattern", sorted(filled for module in READERS for filled in _filled(module))
-)
-def test_each_reader_is_a_module(pattern):
-    assert any(fnmatchcase(path, pattern) for path in _tracked())
+@pytest.mark.parametrize("module", sorted(READERS))
+def test_each_reader_is_a_module(module):
+    """A row for each package needs a file in one of them, because a framework with
+    no catalog has no file of one."""
+    assert any(
+        fnmatchcase(path, filled) for path in _tracked() for filled in _filled(module)
+    )
 
 
 @pytest.mark.parametrize(
@@ -506,12 +509,19 @@ def _package_texts(name: FrameworkName) -> set[str]:
     docs = {CRITIC_DOC, OUTPUT_DOC}
     if package.carries_severity():
         docs.add(SEVERITY_RUBRIC_DOC)
-    closing = LANE_CLOSING_DOC[name]
-    if closing:
-        docs.add(closing)
+    if package.lane_closing:
+        docs.add(LANE_CLOSING_DOC)
     return {f"frameworks/{name}/{doc}.md" for doc in docs} | {
         f"frameworks/{name}/lanes/*/skill.md"
     }
+
+
+@pytest.mark.parametrize("name", sorted(PACKAGES))
+@pytest.mark.parametrize("file", sorted(DATA_FILES))
+def test_a_data_file_of_a_package_asks_for_the_texts_the_package_declares(name, file):
+    asked = check.prompts_to_read([f"frameworks/{name}/{file}"], READERS, REPO_ROOT)
+
+    assert set(asked) == _package_texts(name)
 
 
 @pytest.mark.parametrize("name", sorted(PACKAGES))
@@ -775,10 +785,7 @@ def test_a_change_to_held_wording_needs_a_prompt_read_from_the_base_table(repo):
 
 
 def test_the_model_text_folders_are_the_tree_s():
-    assert check.MODEL_TEXT == (
-        *(f"{root}/*" for root in MODEL_TEXT),
-        "src/katra/frameworks/*/lead_rules/rules.toml",
-    )
+    assert check.MODEL_TEXT == tuple(f"{root}/*" for root in MODEL_TEXT)
 
 
 def test_model_text_is_a_folder_of_it_or_a_file_that_a_row_names():

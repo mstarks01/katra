@@ -163,11 +163,7 @@ check = "a_threat_that_names_only_zones_is_dropped"
 [[outcome]]
 prompt = "frameworks/asvs/critic.md"
 sentence = """A question about one element comes back to you where you name none and the claim affects none or several."""
-modules = [
-    "src/katra/critic.py",
-    "src/katra/frameworks/asvs/questions.py",
-    "src/katra/frameworks/asvs/record.py",
-]
+modules = ["src/katra/critic.py", "src/katra/frameworks/asvs/record.py"]
 check = "an_element_question_that_reaches_no_one_element_comes_back_to_the_critic"
 
 [[outcome]]
@@ -311,7 +307,51 @@ prompts = [
     "frameworks/{package}/lane_closing.md",
     "frameworks/{package}/lanes/*/skill.md",
 ]
-reason = "a package's record, rules and bands decide what its own text states"
+reason = "a package's record and bands decide what its own text states"
+
+[[reader]]
+module = "frameworks/{package}/framework.toml"
+prompts = [
+    "frameworks/{package}/output.md",
+    "frameworks/{package}/critic.md",
+    "frameworks/{package}/severity_rubric.md",
+    "frameworks/{package}/lane_closing.md",
+    "frameworks/{package}/lanes/*/skill.md",
+]
+reason = "the lanes, their targets and the notes of a package"
+
+[[reader]]
+module = "frameworks/{package}/lead_rules/*"
+prompts = [
+    "frameworks/{package}/output.md",
+    "frameworks/{package}/critic.md",
+    "frameworks/{package}/severity_rubric.md",
+    "frameworks/{package}/lane_closing.md",
+    "frameworks/{package}/lanes/*/skill.md",
+]
+reason = "the leads and the precondition that the text of a lane names"
+
+[[reader]]
+module = "frameworks/{package}/*.json"
+prompts = [
+    "frameworks/{package}/output.md",
+    "frameworks/{package}/critic.md",
+    "frameworks/{package}/severity_rubric.md",
+    "frameworks/{package}/lane_closing.md",
+    "frameworks/{package}/lanes/*/skill.md",
+]
+reason = "the catalog, its applicability rules and its question lines"
+
+[[reader]]
+module = "src/katra/frameworks/folder.py"
+prompts = [
+    "frameworks/*/output.md",
+    "frameworks/*/critic.md",
+    "frameworks/*/severity_rubric.md",
+    "frameworks/*/lane_closing.md",
+    "frameworks/*/lanes/*/skill.md",
+]
+reason = "the lanes, the targets and the catalog of each package come from it"
 
 [[reader]]
 module = "src/katra/graph.py"
