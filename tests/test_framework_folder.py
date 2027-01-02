@@ -123,6 +123,11 @@ def test_the_name_that_a_schema_states_is_the_precondition_of_the_package():
             '[lanes]\nprivacy = { prefix = "P", targets = ["flow"] }',
             "each lane",
         ),
+        (
+            "[lanes]",
+            f'[lanes]\n{"p" * 33} = {{ prefix = "P", targets = ["flow"] }}',
+            "at most 32 characters",
+        ),
         ("[notes]", "x = " + "[" * 5000, "does not load"),
     ],
 )

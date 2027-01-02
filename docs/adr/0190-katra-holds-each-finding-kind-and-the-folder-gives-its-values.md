@@ -58,7 +58,9 @@ check, in the record, and in the eval records through
 
 `[lanes_of_verb]` names each verb of `katra.actions` one time, and no other verb. Each
 row names one lane or more of the same folder, and no lane two times. Each lane takes one
-verb or more, because a lane with no verb rejects each of its threats.
+verb or more, because a lane with no verb rejects each of its threats. The name of a
+lane has 32 characters or fewer, because a row of a Control and the reason of a
+rejection hold it.
 
 ## Considered options
 

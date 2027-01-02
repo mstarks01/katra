@@ -94,6 +94,9 @@ __all__ = [
 
 #: The most lanes of a framework. A lane is one call of a model or more in each job.
 MAX_LANES = 20
+#: A lane is the unit of a row of a Control, and the reason of a rejection by lane
+#: names each lane of a verb.
+MAX_LANE_CHARS = 32
 #: The most bytes of each file of a catalog, and the most requirements.
 MAX_CATALOG_BYTES = 262_144
 MAX_REQUIREMENTS = 1_000
@@ -212,7 +215,10 @@ class FrameworkFile(Closed):
     lane_closing: bool
     evidence: frozenset[PredicateName]
     unused: frozenset[PredicateName]
-    lanes: Annotated[dict[Slug, LaneRow], Field(max_length=MAX_LANES)] = {}
+    lanes: Annotated[
+        dict[Annotated[Slug, Field(max_length=MAX_LANE_CHARS)], LaneRow],
+        Field(max_length=MAX_LANES),
+    ] = {}
     lanes_of_verb: dict[
         ActionVerb, Annotated[tuple[Slug, ...], Field(min_length=1)]
     ] = {}
