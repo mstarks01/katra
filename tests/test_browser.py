@@ -7822,7 +7822,7 @@ def choose_from_files(page):
 #: and the hint below it.
 TEXT_ITEMS = "Transcript\n.txt, .vtt or .srt\nMermaid diagram\n.mmd or .mermaid"
 #: The text of the image item.
-IMAGE_ITEM = "Diagram image\nPNG, JPEG, WebP, GIF, BMP or TIFF"
+IMAGE_ITEM = "Diagram image\nPNG, JPEG, WebP, GIF or BMP"
 #: The text of the item that opens the files of Files.
 FILES_ITEM = "Select from Files\nYour saved files"
 

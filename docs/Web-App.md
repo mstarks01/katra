@@ -498,7 +498,7 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   `DELETE /workspace/files/{file_id}` removes the row, the text or the image,
   and the readings of the file, and keeps nothing.
 - **Upload a diagram image.** Where the model of `read_image` reads images
-  (ADR 0166), the page also takes a PNG, JPEG, WebP, GIF, BMP or TIFF image
+  (ADR 0166), the page also takes a PNG, JPEG, WebP, GIF or BMP image
   of 10 MB or less (`MAX_IMAGE_BYTES` in `katra.images`). Otherwise the page
   says why it takes no image, and `POST /workspace/files/images` refuses one. The page
   sends the name and the image's bytes as base64 in JSON. The server refuses a

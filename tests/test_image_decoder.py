@@ -131,8 +131,8 @@ def _refused(data: bytes) -> ImageRefusal:
     return decoded
 
 
-@pytest.mark.parametrize("fmt", ["png", "jpeg", "webp", "gif", "bmp", "tiff"])
-def test_each_of_the_six_formats_becomes_a_png(fmt):
+@pytest.mark.parametrize("fmt", ["png", "jpeg", "webp", "gif", "bmp"])
+def test_each_format_becomes_a_png(fmt):
     """An image of each format reaches the PNG with its size and its
     colours."""
     decoded = _decoded(_made(fmt, 40, 20))
@@ -178,10 +178,10 @@ def _past_the_upload_limit(monkeypatch) -> None:
 
 
 def test_a_file_above_the_upload_limit_never_reaches_the_decoder(monkeypatch):
-    """A file above MAX_IMAGE_BYTES, such as an uncompressed TIFF, is refused
+    """A file above MAX_IMAGE_BYTES, such as an uncompressed BMP, is refused
     before the decoder runs, with the words of TOO_LARGE_FILE."""
     _no_decoder(monkeypatch)
-    refusal = images.decode_image(b"II*\x00" + bytes(images.MAX_IMAGE_BYTES - 3))
+    refusal = images.decode_image(b"BM" + bytes(images.MAX_IMAGE_BYTES - 1))
     assert refusal == ImageRefusal(images.TOO_LARGE_FILE, "too_large")
     assert "10 MB" in refusal.message
 
@@ -189,13 +189,25 @@ def test_a_file_above_the_upload_limit_never_reaches_the_decoder(monkeypatch):
 def test_a_file_at_the_upload_limit_reaches_the_decoder(monkeypatch):
     _no_decoder(monkeypatch)
     with pytest.raises(_Ran):
-        images.decode_image(b"II*\x00" + bytes(images.MAX_IMAGE_BYTES - 4))
+        images.decode_image(b"BM" + bytes(images.MAX_IMAGE_BYTES - 2))
 
 
-def test_a_file_in_another_format_is_refused():
-    refusal = _refused(b"flowchart LR\n  a --> b\n")
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"flowchart LR\n  a --> b\n",
+        b"II\x2a\x00\x08\x00\x00\x00" + bytes(32),
+        b"MM\x00\x2a\x00\x00\x00\x08" + bytes(32),
+    ],
+    ids=["text", "little-endian TIFF", "big-endian TIFF"],
+)
+def test_a_file_in_another_format_is_refused_with_the_accepted_formats(data):
+    """A text file and a TIFF of each byte order get the refusal that names
+    each format that the decoder reads."""
+    refusal = _refused(data)
 
     assert refusal.cause == "format"
+    assert refusal.message == ("The file is not a PNG, JPEG, WebP, GIF or BMP image.")
 
 
 @pytest.mark.parametrize(
@@ -320,28 +332,13 @@ def test_an_image_still_above_3_75_mb_below_1024_px_is_refused(edge):
     assert f"3.75 MB at a long edge of {edge:,} px" in refusal.message
 
 
-def test_a_decode_that_does_not_fit_in_the_memory_budget_is_refused_first(
-    monkeypatch,
-):
-    """An uncompressed RGBA TIFF of 7,071 × 7,071 px is 200 MB of file and
-    200 MB of pixels. The TIFF decoder holds the pixels twice, so the decode
-    does not fit in 512 MiB, and the decoder refuses it before the decode. The
-    service refuses such a file before the decoder (MAX_IMAGE_BYTES), so the
-    test lifts that limit to reach the decoder's own budget."""
-    _past_the_upload_limit(monkeypatch)
-    refusal = _refused(_made("tiff", 7_071, 7_071))
-
-    assert refusal.cause == "too_large"
-    assert "512 MiB of memory" in refusal.message
-
-
 def test_a_decode_inside_the_memory_budget_decodes_under_the_limit(monkeypatch):
-    """An uncompressed RGBA TIFF of 6,000 × 6,000 px is 144 MB of file and
-    144 MB of pixels. It fits in the budget, and it decodes under the 512 MiB
-    limit of the sandbox. The test lifts MAX_IMAGE_BYTES, as the test above
-    does."""
+    """An uncompressed RGBA BMP of 7,071 × 7,071 px is 200 MB of file and
+    200 MB of pixels. It fits in the budget, and it decodes under the 512 MiB
+    limit of the sandbox. The file is above MAX_IMAGE_BYTES, so the test
+    lifts it."""
     _past_the_upload_limit(monkeypatch)
-    decoded = _decoded(_made("tiff", 6_000, 6_000))
+    decoded = _decoded(_made("bmp", 7_071, 7_071))
 
     assert decoded.sent_size == Size(width=2_576, height=2_576)
 

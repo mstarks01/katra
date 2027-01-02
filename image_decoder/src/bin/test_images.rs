@@ -2,7 +2,7 @@
 //! tests only. The image holds no maker.
 //!
 //! `test_images <format> <width> <height> <pattern>` writes one image on
-//! stdout. The format is `png`, `jpeg`, `webp`, `gif`, `bmp` or `tiff`. The
+//! stdout. The format is `png`, `jpeg`, `webp`, `gif` or `bmp`. The
 //! pattern is `halves` (the left half red, the right half blue), `noise`
 //! (random RGBA pixels from a fixed seed) or `frames` (a GIF of a red frame,
 //! then a blue frame).
@@ -37,7 +37,6 @@ fn main() {
         "webp" => ImageFormat::WebP,
         "gif" => ImageFormat::Gif,
         "bmp" => ImageFormat::Bmp,
-        "tiff" => ImageFormat::Tiff,
         other => panic!("no format {other}"),
     };
     let width: u32 = args[2].parse().expect("a width");

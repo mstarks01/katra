@@ -1,7 +1,7 @@
 """An uploaded diagram image, as the PNG that a model reads (#2589).
 
 The service decodes each image in ``image_decoder/``, a static Rust binary on
-the ``image`` crate with the PNG, JPEG, WebP, GIF, BMP and TIFF decoders only.
+the ``image`` crate with the PNG, JPEG, WebP, GIF and BMP decoders only.
 :func:`decode_image` runs it under the seccomp launcher :mod:`katra.sandbox`
 with the row of the decoder in :data:`katra.sandbox.CONFINEMENTS`: the
 decoder gets the image on stdin and writes the PNG on stdout, and its filter
@@ -77,15 +77,15 @@ DECODER = DEFAULT_IMAGE_DECODER_DIR.joinpath(
 #: gets a PNG of at most 2,576 px on its long edge and 3.75 MB, so a larger
 #: upload gives the model no more detail. A diagram export is a few MB, and a
 #: usual 12-megapixel phone photo is 2 to 6 MB. A full 48-megapixel photo, or
-#: an uncompressed TIFF or BMP, gets the refusal that asks for a smaller
-#: export. The bound also holds the request body of an upload, and so the
-#: memory of the service, to about 14 MB.
+#: an uncompressed BMP, gets the refusal that asks for a smaller export. The
+#: bound also holds the request body of an upload, and so the memory of the
+#: service, to about 14 MB.
 MAX_IMAGE_BYTES = 10_000_000
 
 
-#: The file extensions of an image that a page sends to the decoder: the six
-#: formats of the decoder, and HEIC, which the service refuses with the words
-#: of :func:`decode_image`.
+#: The file extensions of an image that a page sends to the decoder: the
+#: formats of the decoder, and HEIC and TIFF, which the service refuses with
+#: the words of :func:`decode_image`.
 IMAGE_EXTENSIONS = (
     ".png",
     ".jpg",
@@ -99,9 +99,8 @@ IMAGE_EXTENSIONS = (
     ".heif",
 )
 
-#: The names of the six formats of the decoder, as a page and a refusal say
-#: them.
-DECODER_FORMAT_WORDS = "PNG, JPEG, WebP, GIF, BMP or TIFF"
+#: The names of the formats of the decoder, as a page and a refusal say them.
+DECODER_FORMAT_WORDS = "PNG, JPEG, WebP, GIF or BMP"
 
 #: The longest that a decode may take, in seconds, about eight times the
 #: slowest decode measured in the sandbox: a 50-megapixel PNG of random
