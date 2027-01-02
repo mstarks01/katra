@@ -94,8 +94,8 @@ __all__ = [
 
 #: The most lanes of a framework. A lane is one call of a model or more in each job.
 MAX_LANES = 20
-#: A lane is the unit of a row of a Control, and the reason of a rejection by lane
-#: names each lane of a verb.
+#: The longest lane of a threat framework. Such a lane is the unit of a row of a
+#: Control, and the reason of a rejection by lane names each lane of a verb.
 MAX_LANE_CHARS = 32
 #: The most bytes of each file of a catalog, and the most requirements.
 MAX_CATALOG_BYTES = 262_144
