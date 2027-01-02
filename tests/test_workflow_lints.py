@@ -986,6 +986,25 @@ def test_the_conformance_filter_holds_the_whole_source_tree(event):
     assert source == {"src/katra/**", "webapp/**"}
 
 
+def test_each_workflow_installs_the_uv_that_the_lock_file_holds():
+    """``setup-uv`` installs the newest uv where a step names no version. So each
+    step that uses it reads the version from ``uv.lock``."""
+    steps = [
+        (path.name, step)
+        for path in _workflows()
+        for step in path.read_text(encoding="utf-8").split("\n      - ")
+        if "uses: astral-sh/setup-uv@" in step
+    ]
+
+    assert steps, "no workflow uses setup-uv"
+    assert [
+        name
+        for name, step in steps
+        if "\n          version-file: uv.lock\n" not in step
+        or "\n          version: " in step
+    ] == []
+
+
 def test_the_conformance_host_name_resolves_to_the_runner_before_any_request():
     """The conformance suite's public host name resolves through public DNS
     unless the runner pins it. A step writes ``SUITE_HOST`` with
