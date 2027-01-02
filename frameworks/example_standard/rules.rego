@@ -179,17 +179,26 @@ requirements["DP-2"] := {
 
 requirements["NW-1"] := {
 	"subjects": [e.id | some e in sensitive_stores],
-	"found": [{"at": e.id, "state": "problem", "on": array.concat([{"element": e.id, "attribute": "assets"}], outside)} |
+	"found": [{"at": e.id, "state": reach(direct), "on": array.concat(
+		[{"element": e.id, "attribute": "assets"}],
+		[{"element": f.id} | some f in direct],
+	)} |
 		some e in sensitive_stores
-		outside := [{"element": f.id} |
+		direct := [f |
 			some f in input.flows
 			f.destination == e.id
-			source := element[f.source]
-			source.type == "entity"
+			element[f.source].type == "entity"
 		]
-		count(outside) > 0
+		count(direct) > 0
 	],
 }
+
+# A person can be an employee, and no fact says so. So a person must decide, unless a
+# system outside connects too.
+# kinds: reach(direct: *Flow)
+reach(direct) := "problem" if {
+	count([f | some f in direct; element[f.source].kind == "external-system"]) > 0
+} else := "review"
 
 # --- Operations --------------------------------------------------------------
 
