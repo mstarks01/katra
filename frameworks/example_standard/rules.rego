@@ -132,10 +132,7 @@ agreed(there, gone) := there if {
 # Each of these facts can hold in another environment, so a person decides.
 # kinds: not_renewed(c: #credential, there: *#fact, kept: *#fact, endless: *#fact)
 not_renewed(c, there, kept, endless) := [{"at": c, "state": "review", "on": array.concat(there, array.concat(kept, endless))}] if {
-	count(kept) > 0
-	count(endless) > 0
-} else := [{"at": c, "state": "review", "on": array.concat(there, array.concat(kept, endless))}] if {
-	count(there) > 0
+	count(array.concat(there, [id | some id in kept; count(endless) > 0])) > 0
 } else := [{"at": c, "state": "missing", "on": array.concat(array.concat(kept, endless), array.concat(
 	[{"element": c, "predicate": "credential-rotation"} | count(kept) == 0],
 	[{"element": c, "predicate": "credential-expiry"} | count(endless) == 0],

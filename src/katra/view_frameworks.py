@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from katra.assertions import EXTRACTED, PredicateName, graph_subject_type
 from katra.candidates import clip_fact
-from katra.claims import UnknownRef
+from katra.claims import FRAMEWORK_NAMES, UnknownRef
 from katra.errors import ConfigError
 from katra.framework_views import unread_predicates
 from katra.frameworks import (
@@ -237,9 +237,17 @@ def _loaded(name: str) -> ViewFramework | str:
         file, _ = read_part(root, "framework.toml", ViewFile, tomllib.loads)
         rules = read_data_file(root / "rules.rego", MAX_RULE_BYTES)
         framework = ViewFramework(name, file, rules)
+        earlier = VIEW_NAMES[: VIEW_NAMES.index(name)]
+        taken = {
+            *FRAMEWORK_NAMES,
+            *map(view_display_name, (*FRAMEWORK_NAMES, *earlier)),
+        }
+        if file.display_name.casefold() in map(str.casefold, taken):
+            raise ValueError("another framework has its display name")
         _evaluate(framework, empty_graph())
     except (ConfigError, OSError, ValueError) as exc:
-        return f"{name} does not load: {exc}"[:1000]
+        said = f"{name} does not load: {exc}"[:1000]
+        return "".join(one if one.isprintable() else " " for one in said)
     return framework
 
 

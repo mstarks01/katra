@@ -41,7 +41,7 @@ category = "access"
 level = "must"
 subject = ["flow", "principal"]
 reads = ["mfa-requirement", "represented-by"]
-limit = "No fact says who is an employee, so this looks at each person who is outside the system."
+limit = "No fact says who is an employee. So this looks at each person outside the system, and at each other principal whose second factor a source states."
 
 [[requirements]]
 id = "AC-4"

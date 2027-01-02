@@ -47,6 +47,7 @@ from tests.test_webapp import (  # noqa: F401
     tiers,
 )
 from tests.view_reader import random_graph, states
+from webapp.cell import build_startup
 from webapp.main import create_app
 from webapp.page_words import VIEW_REQUIREMENT_WORDS
 from webapp.workspace import Workspace
@@ -271,6 +272,8 @@ def test_no_state_says_that_a_requirement_is_met():
         STANDARD.replace("mfa-requirement", "destination"),
         STANDARD + STANDARD[STANDARD.index("[[") :],
         STANDARD + STANDARD[STANDARD.index("[[") :] * 300,
+        STANDARD.replace("Second Standard", "stride"),
+        STANDARD.replace("Second Standard", "ACME example standard"),
         "display_name = ",
     ],
     ids=lambda text: str(len(text)),
@@ -297,6 +300,13 @@ def test_a_standard_outside_its_schema_does_not_load(second, standard):
 def test_rules_outside_the_allow_list_do_not_load(second, rules):
     second(rules)
     assert view_frameworks.view_fault(SECOND)
+
+
+def test_a_fault_shows_no_hidden_character_of_the_folder(second):
+    second("answer := \u202e\u2066\x1b[31m $")
+    fault = view_frameworks.view_fault(SECOND)
+    assert fault
+    assert fault.isprintable()
 
 
 def test_a_folder_with_another_file_or_a_link_does_not_load(second, tmp_path):
@@ -332,6 +342,15 @@ FACT = "a fact that its requirement cannot rest on"
         (answer(entry("missing", SOURCE)), "no fact for the state open"),
         (
             answer(entry("missing", FACTOR.replace("mfa-requirement", "mfa"))),
+            FACT,
+        ),
+        (
+            answer(
+                entry(
+                    "missing",
+                    FACTOR.replace("mfa-requirement", "signature-verification"),
+                )
+            ),
             FACT,
         ),
         (answer(entry("problem", SOURCE.replace("source", "__class__"))), FACT),
@@ -469,14 +488,21 @@ def test_the_shipped_configuration_carries_no_view():
     assert load_frameworks(SHIPPED, {}).views == ()
 
 
-def test_a_folder_that_does_not_load_does_not_stop_the_start(second, caplog):
-    """The log names the folder, and the start goes on with each framework."""
+def test_a_folder_that_does_not_load_does_not_stop_the_start(second):
+    """The start goes on with each framework of the carried list."""
     second("answer := ")
     env = TEST_TIER_ENV | {CARRIED_VAR: f"stride,{SECOND}"}
     deployment = Deployment.from_env(env=env)
-    assert view_frameworks._loaded.cache_info().currsize == 2  # No page loads one.
     assert deployment.carried_frameworks == ("stride",)
     assert deployment.carried_views == (SECOND,)
+
+
+def test_the_start_loads_each_standard_also_with_no_deployment(second, caplog):
+    """No page then runs the rules of a folder to show its name or its fault."""
+    second("answer := ")
+    startup = build_startup(TEST_TIER_ENV | {CARRIED_VAR: "no-such-framework"})
+    assert startup.error is not None
+    assert view_frameworks._loaded.cache_info().currsize == 2
     assert f"a View Framework is off: {SECOND} does not load" in caplog.text
 
 

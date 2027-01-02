@@ -114,7 +114,6 @@ from katra.pipeline import AdkPipelineRunner
 from katra.resilience import ResilienceConfig, load_resilience
 from katra.sampling import SamplingConfig, load_sampling, sampling_variables
 from katra.selection import NotCarried, SelectionError, resolve_names
-from katra.view_frameworks import log_view_faults
 
 # The three text roots. There is no ``KATRA_KNOWLEDGE_DIR``: a **Reference
 # Note** and a **Worked Case** are selected by one package's own fired rules, so
@@ -386,7 +385,6 @@ class Deployment:
         paths = ConfigPaths.from_env(env)
         tiers = load_model_tiers(paths.model_tiers, env=env)
         frameworks, views = load_frameworks(paths.frameworks_file, env=env)
-        log_view_faults()
         validate_packages(frameworks, paths.frameworks, tuple(tiers.nodes))
         sampling = load_sampling(paths.sampling, env=env)
         if problems := sampling.override_problems(tiers.nodes):

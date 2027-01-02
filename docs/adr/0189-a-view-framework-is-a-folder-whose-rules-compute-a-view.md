@@ -75,6 +75,7 @@ each View Framework with the same switch and the same restriction.
 | Files | The two files, with no link and no pipe. 256 KiB for each one |
 | Schema | A closed schema for `framework.toml` and for the answer. 300 requirements, 50 categories and 10 levels |
 | Names and texts | The ID, the category and the level have a closed pattern. Each text is one line that the free-text rule admits, and the page draws it as text |
+| The name on the page | 40 characters, and not the name of another framework. Two names that only look the same pass |
 | Rules | The allow list of the rule engine (ADR 0187) |
 | The input | Only the facts that a requirement names in `reads` |
 | The answer | IDs and no text. Each subject is of the kind that the requirement names, and each fact is one that the graph holds. katra writes the words. 1,000 subjects of a requirement, and 20,000 facts of a view |
@@ -90,7 +91,7 @@ give the reason. The gate of a **Framework Package** stops the start, because a 
 run on it. No job and no other framework reads a View Framework, so a bad folder must not
 stop them.
 
-The service loads each folder one time, at the start, and keeps the result. So no page
+The web app loads each folder one time, at its start, and keeps the result. So no page
 waits for a folder that fails. A folder that fails because the machine is slow stays off
 until the service starts again.
 
