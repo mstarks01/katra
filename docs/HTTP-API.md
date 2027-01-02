@@ -1036,10 +1036,10 @@ reader.
 
 #### The rule engine step
 
-The service runs the STRIDE rules in the rule engine, a Rust program (ADR 0187).
-Before you start the service, install Rust from [rustup](https://rustup.rs) and a
-C linker, `cc`. Then build the engine, as a user that can write to the directory of
-the installed package:
+The service runs the rules of each framework in the rule engine, a Rust program
+(ADR 0187). Before you start the service, install Rust from
+[rustup](https://rustup.rs) and a C linker, `cc`. Then build the engine, as a
+user that can write to the directory of the installed package:
 
 ```bash
 python -m katra.build_rule_engine

@@ -79,8 +79,10 @@ def of_type(hint: Any) -> Kind:
         return frozenset().union(*map(of_type, args))
     if origin is list:
         return list_of(of_type(args[0]))
-    if origin is dict:
+    if origin is dict and get_origin(args[1]) is dict:
         return kind(Atom("facts"))
+    if origin is dict:
+        return kind(Atom("map", (of_type(args[0]), of_type(args[1]))))
     if typing.is_typeddict(hint):
         return kind(Atom("record", hint))
     return kind({str: TEXT, int: NUMBER, bool: YES_OR_NO}[hint])

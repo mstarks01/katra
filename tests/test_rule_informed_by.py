@@ -42,7 +42,7 @@ UNREAD = frozenset(
 
 #: Whether each package's prior names a question kind, so that its
 #: ``informed_by`` rows move the early order. Where a value is False, the
-#: package's ``INFORMED_BY`` comment, the ``early_questions`` docstring,
+#: package's comment in ``rules.toml``, the ``early_questions`` docstring,
 #: ``GLOSSARY.md`` and ADR 0117 say that its rows do not move the order.
 MOVES_THE_EARLY_ORDER: dict[FrameworkName, bool] = {"stride": True, "asvs": False}
 

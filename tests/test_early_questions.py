@@ -42,7 +42,7 @@ from katra.system_model import (
     attribute_names,
     control_from_text,
 )
-from tests.factories import WEB_OWNER, valid_model
+from tests.factories import WEB_OWNER, valid_model, without_processes
 from tests.test_job_store import completed
 from tests.test_open_facts import _graph
 from tests.test_pause import held, waiting
@@ -752,13 +752,9 @@ class TestTheFrameworkGates:
             assert not any(q.gates for q in asked), case.name
 
     def test_a_model_with_no_process_asks_each_flow_that_states_no_protocol(self):
-        from katra.frameworks.asvs.rules import asvs_precondition_facts
-
-        model = valid_model()
-        flows = model.model_copy(update={"processes": []})
-        for flow in flows.data_flows:
-            flow.protocol = "unknown"
-        assert asvs_precondition_facts(RecordGraph.of_projected(flows, None)) == tuple(
+        flows = without_processes("unknown", "unknown")
+        graph = RecordGraph.of_projected(flows, None)
+        assert PACKAGES["asvs"].precondition_facts(graph) == tuple(
             UnknownRef(element_id=flow.id, attribute="protocol")
             for flow in flows.data_flows
         )

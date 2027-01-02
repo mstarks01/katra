@@ -160,7 +160,7 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --group web
 
-      # Each STRIDE rule runs in the rule engine, a static Rust program
+      # The rules of each framework run in the rule engine, a static Rust program
       # (ADR 0187). The build takes the locked crates and gives cargo none of
       # the other variables of the job.
       - name: Build the rule engine

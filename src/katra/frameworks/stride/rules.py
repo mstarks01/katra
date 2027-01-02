@@ -33,13 +33,20 @@ from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
 
-from katra.candidates import Rule
 from katra.frameworks import ReadClass
 from katra.rego_rules import load_rules
 
-__all__ = ["PREDICATE_CLASSES", "PREDICATE_READERS", "RULES"]
+__all__ = [
+    "PREDICATE_CLASSES",
+    "PREDICATE_READERS",
+    "RULES",
+    "stride_precondition",
+    "stride_precondition_facts",
+]
 
-RULES: tuple[Rule, ...] = load_rules("stride", Path(__file__).with_name("lead_rules"))
+RULES, stride_precondition, stride_precondition_facts = load_rules(
+    "stride", Path(__file__).with_name("lead_rules")
+)
 
 #: Each assertion predicate with no graph field that a rule here reads, and
 #: that rule, which turns a row of it into a lead. A fact of these kinds reaches

@@ -32,20 +32,36 @@ and refuses all else.
 
 A rule folder is `lead_rules/` in the folder of the package. It holds two files:
 
-- `rules.rego` holds the condition of each rule. Its package is
-  `katra.<framework>`, and its `answer` holds the leads of each rule.
-- `rules.toml` holds the lane, the question, the effect and the predicates of each
-  rule, and the names of the facts that it gives.
+- `rules.rego` holds the condition of each rule and of the **Precondition**. Its
+  package is `katra.<framework>`, and its `answer` holds the leads of each rule and
+  the answer of the precondition.
+- `rules.toml` holds the lane, the question, the effect, the predicates and the terms
+  of each rule, and the names of the facts that it gives. It also says who decides the
+  precondition.
 
-`katra.rego_rules.load_rules` reads a folder and gives the same `Rule` values as
-a rule in Python. So no reader of a rule changes. The rules of STRIDE are in this
-format. The rules of ASVS are in Python.
+`katra.rego_rules.load_rules` reads a folder and gives the same `Rule` values and
+the same two functions as a package in Python. So no reader of a rule or of a
+precondition changes. The rules and the preconditions of STRIDE and ASVS are in this
+format.
+
+**A rule never searches a text.** A rule in `rules.toml` can list literal terms and
+the attributes where katra looks for them. katra finds them with the one matcher of
+the service, `matches_term`. The document gives each hit: the element, the attribute,
+its text and the term. The rule in Rego reads the hits. So Rego has no second matcher,
+and the engine has no function for a regular expression. In ASVS, one general rule gives
+the leads of each rule on terms.
+
+**The precondition has two forms.** `precondition = "always"` says that each valid model
+satisfies the framework, and the engine does not run to answer it. A `[precondition]`
+table says that `rules.rego` decides, and it can list terms. The answer is `satisfied`,
+`refuted` or `undecidable`, with the attributes that can decide it. ADR 0027 and ADR 0135
+hold: in ASVS, a term can satisfy and never refute.
 
 ### 2. The input
 
 `katra.rule_input` writes one neutral document from the typed graph. The document
-holds the elements, the flows, the crossings, the through paths and the settled
-facts. It names no framework.
+holds the elements, the flows, the crossings, the through paths, the settled facts
+and the hits of the terms. It names no framework.
 
 A rule does not compare scopes. It names the facts that a lead rests on, by their
 places in the document, and Python joins them with `join_scopes`. So ADR 0034 has
@@ -70,10 +86,10 @@ These checks run each time katra loads or runs a folder:
 | Part | What katra accepts |
 | --- | --- |
 | Files | The two names, as regular files of 64 KiB at most, in a folder that is no link |
-| `rules.toml` | A closed schema. Each name is a slug. Each text is one line that the free-text rule admits (`katra.free_text`), so it holds no control character, no direction mark, no zero-width character and no address |
+| `rules.toml` | A closed schema. Each name is a slug. Each text is one line that the free-text rule admits (`katra.free_text`), so it holds no control character, no direction mark, no zero-width character and no address. A term is such a text too, in lower case, with 40 characters at most and a `$` only at its end. A folder holds 400 terms and 3,000 characters of them at most. A rule names each attribute to search one time |
 | `rules.rego` | The parts of Rego and the five functions that `rule_engine/src/allow.rs` lists. The program checks the parsed tree before the evaluation. No import is on the list |
-| The run | One process for each framework, with the input document on stdin, an empty environment, 30 s, 256 MiB and 4 MiB of output |
-| The answer | A closed schema: the rules that `rules.toml` declares, elements and facts of the document, and 150 leads for each rule at most. A text is one of the document or one that `rules.toml` declares |
+| The run | One process for each framework, with the input document on stdin, an empty environment, 30 s, 256 MiB and 16 MiB of output |
+| The answer | A closed schema: the rules that `rules.toml` declares, elements and facts of the document, and 150 leads for each rule at most. A text is one of the document or one that `rules.toml` declares. The answer of a precondition is one of three words, and each of its facts is an attribute that its element has |
 
 More than 150 leads for one rule is a fault, and katra cuts none. A rule can cut its
 own list: each through-path rule of STRIDE gives the first 150 paths of a model.
@@ -81,6 +97,11 @@ own list: each through-path rule of STRIDE gives the first 150 paths of a model.
 Two limits bound the work of Python for the leads of one graph. Their texts read 5
 million facts at most, and a folder at that limit takes 2 to 5 s. They hold 20
 million characters at most. A join has three steps at most. More is a fault.
+
+The search for the terms reads the text of the whole model for each term. A folder at
+the limit takes 7 s on the worst model that the service admits, and ASVS takes less than
+1 s. The worst answer of ASVS has 9.4 MB, because 26 rules can each show 600 characters
+of each element.
 
 The log holds the text of a fault, so a fault quotes no text of the model. The
 program gives the place of an evaluation error in `rules.rego`, and not its text.
@@ -91,14 +112,17 @@ a folder goes into an instruction template.
 ### 5. Each fault stops the work
 
 An engine that is not built, an engine that fails, a limit and an answer outside its
-schema each raise `RuleFault`. No fault reads as "no leads". The package gate runs
+schema each raise `RuleFault`. No fault reads as "no leads" or as an answer of the
+precondition. The package gate runs
 each rule on an empty graph, so a service with no engine does not start. The fault
 names its framework. It does not change the leads of another framework.
 
 ### 6. The sandbox
 
 The engine runs under the launcher of `katra.sandbox`, with the allow filter of the
-image decoder. It is a static program, so it opens no file at its start, and the
+image decoder and one more call, `clock_gettime`. glibc reads the clock at the start of
+about one process in 38,000, in a loop that does not end where the filter refuses the
+call. The engine is a static program, so it opens no file at its start, and the
 filter refuses each open of a file, each socket and each new process.
 
 The filter cannot refuse one call: `execveat` with an absolute path. So code that
@@ -141,7 +165,8 @@ variable, so the code of a crate finds no API key in its environment.
 
 ## Consequences
 
-- No lead changes, so the version of the Candidate rules does not change.
+- No lead and no answer of a precondition changes, so the version of the Candidate
+  rules does not change.
 - A rule needs no Python. A new rule is a row of `rules.toml` and a condition.
 - An install from the source needs Rust and a C linker for each analysis.
 - **A folder can hide or invent leads of its own framework.** No check can prove that

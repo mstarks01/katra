@@ -22,6 +22,7 @@ two parted over eight claims and every elevation-of-privilege record in two
 cases. A check here raises a lead and never rules a claim out; the answer is
 a person's.
 
+Build the rule engine first with ``python -m katra.build_rule_engine`` (ADR 0187).
 Run ``python evals/verify_corpus.py`` to check, and ``--write-sha`` to stamp
 each case's ``source_sha256`` from its ``source.md``.
 """

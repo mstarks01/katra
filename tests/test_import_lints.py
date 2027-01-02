@@ -17,7 +17,6 @@ import pytest
 
 import katra
 from evals.harness.paths import REPO_ROOT
-from katra.frameworks import PACKAGES
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
     PACKAGE_ROOT_LEFT_OUT,
@@ -141,17 +140,17 @@ def test_nothing_outside_the_prompt_seam_reads_a_candidate():
     The importers of ``candidates`` are the module that renders the prompt
     (``preparation``), the graph, which reads the candidates back for a lane in
     target batches, the target batch calls of a lane (``target_batches``), which
-    choose the candidates that each call reads, the fan-in that regenerates the same
-    candidates for the coverage account (``fan_in``), the accounting itself
+    choose the candidates that each call reads, the fan-in that regenerates the
+    same candidates for the coverage account (``fan_in``), the accounting itself
     (``coverage``), the ranking of the questions a paused job asks
     (``early_questions``), which orders questions and writes no finding, and the
-    rule definitions: the framework registry, each package's rules module and the
-    runner of the rules in Rego (``rego_rules``), which build a candidate's type and
-    never read one. The fan-in also checks which candidates a proposal says it
-    answers, and ``report_marks`` puts that statement in words for the report
-    page and the Markdown export (ADR 0185). ``framework_views`` shows the
-    candidates of a framework that the job did not select, for which no agent
-    wrote a claim.
+    rule definitions: the framework registry and the runner of the rules in Rego
+    (``rego_rules``), which build a candidate's type and never read one. The
+    input of the rules (``rule_input``) cuts a text to the limit of a fact. The
+    fan-in also checks which candidates a proposal says it answers, and
+    ``report_marks`` puts that statement in words for the report page and the
+    Markdown export (ADR 0185). ``framework_views`` shows the candidates of a
+    framework that the job did not select, for which no agent wrote a claim.
     Neither the evidence seam, the critic nor the report imports ``candidates``.
     They import the framework registry, which imports it, so this lint holds the
     direct import only.
@@ -168,7 +167,7 @@ def test_nothing_outside_the_prompt_seam_reads_a_candidate():
         f"{package}/target_batches.py",
         f"{package}/frameworks/__init__.py",
         f"{package}/rego_rules.py",
-        *(f"{package}/frameworks/{name}/rules.py" for name in PACKAGES),
+        f"{package}/rule_input.py",
     }
 
 

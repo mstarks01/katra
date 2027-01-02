@@ -33,12 +33,12 @@ Where the build fails and no program is built, the app starts with image upload
 off. Where a program is built and a new build fails, the app runs the program it
 has and logs why.
 
-The app runs the STRIDE rules with a second Rust program, the rule engine in
-`rule_engine/` (ADR 0187). The app builds it in the same way at each start, and
-it needs the same rustup and `cc`. Each analysis needs the rule engine. Where it
-is not built, the app starts, and a page names the fault in place of the
-analysis form. For the `/v1` service and the eval harness, build it with `uv run
-python -m katra.build_rule_engine`.
+The app runs the rules of each framework with a second Rust program, the rule
+engine in `rule_engine/` (ADR 0187). The app builds it in the same way at each
+start, and it needs the same rustup and `cc`. Each analysis needs the rule
+engine. Where it is not built, the app starts, and a page names the fault in
+place of the analysis form. For the `/v1` service and the eval harness, build it
+with `uv run python -m katra.build_rule_engine`.
 
 At its start, the app checks what the diagram reader and the two Rust programs
 need: rustup's cargo, `cc`, Node 22.13 or newer with npm, and a kernel that

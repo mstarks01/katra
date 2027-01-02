@@ -18,7 +18,7 @@ from katra.answer_shares import SharedAnswer
 from katra.answer_state import Answers, ResumedJob
 from katra.fact_answers import FactAnswer, merged_facts
 from katra.fact_writes import answered_model, with_current_notes
-from katra.frameworks.asvs.rules import PRESENCE_TESTS, _hits
+from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
 from katra.jobs import JobRecord, Resumption
 from katra.pipeline import _seeded_state
@@ -129,13 +129,14 @@ class TestAFollowUp:
         model = followed_up("", [said("protocol", "unknown")], [known])
         assert notes_of(model) == note(known)
 
-    def test_a_replaced_value_raises_no_presence_test_lead(self):
-        """A presence test reads ``notes``, so a replaced value left there would
+    def test_a_replaced_value_raises_no_lead_on_a_term(self):
+        """A rule on terms reads ``notes``, so a replaced value left there would
         raise a lead that no current fact supports."""
-        (oauth,) = [t for t in PRESENCE_TESTS if t.predicate == "oauth"]
+        rules = {rule.rule_id: rule for rule in PACKAGES["asvs"].rules}
 
         def leads(model):
-            return list(_hits(RecordGraph.of_projected(model, None), oauth))
+            graph = RecordGraph.of_projected(model, None)
+            return rules["oauth-and-oidc-oauth"].fire(graph)
 
         earlier = [said("authentication", "OAuth access token")]
         revised = said("authentication", "mutual TLS")

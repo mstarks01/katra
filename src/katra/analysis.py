@@ -69,6 +69,7 @@ __all__ = [
     "WHOLE_WORD",
     "ControlState",
     "ModelText",
+    "TextAttribute",
     "ThroughPath",
     "UnknownControl",
     "assumed_ends",
@@ -88,7 +89,6 @@ __all__ = [
     "states_a_protocol",
     "text_attributes",
     "through_paths",
-    "zone_facts",
 ]
 
 ControlState = Literal["unverified", "absent", "stated"]
@@ -288,37 +288,6 @@ def assumed_ends(crossing: BoundaryCrossing, flow: DataFlow) -> tuple[bool, bool
     return flow.source in assumed, flow.destination in assumed
 
 
-def zone_facts(
-    source_zone: str,
-    destination_zone: str,
-    *,
-    source_assumed: bool,
-    destination_assumed: bool,
-    decided: bool,
-) -> dict[str, str | bool]:
-    """What every rule keyed on a crossing says about it, from the zones of
-    the two ends.
-
-    **Stated as a property of a crossing rather than of a package**: a crossing
-    is derived from two zones and either may be an inference, so any rule that
-    fires because of one gives its reader both zones and says which of them
-    the service assumed. Scalars, because a :data:`~katra.candidates.Fact` is
-    one. The one spelling of those facts:
-    :func:`~katra.candidates.graph_crossing_facts` calls it with the fields of
-    a crossing of the typed graph (:class:`~katra.graph_api.Crossing`).
-    """
-    return {
-        "source_zone": source_zone,
-        "destination_zone": destination_zone,
-        "source_zone_assumed": source_assumed,
-        "destination_zone_assumed": destination_assumed,
-        # False says the model could not compare the two zones at all, so the
-        # lead is eligibility for analysis and nothing more. A reader that
-        # weighs it as a crossing has accepted a fact nobody stated.
-        "crossing_decided": decided,
-    }
-
-
 class ThroughPath(NamedTuple):
     """A path from one placed zone to another through an element in no
     trust boundary: a data flow in to ``through`` and a data flow out of it.
@@ -387,7 +356,7 @@ def through_paths(model: SystemModel) -> list[ThroughPath]:
 #: one holds words the submitter authored: text, or a control read through
 #: :func:`held_text`. So a search here matches a term rather than looking a
 #: value up.
-TEXT_ATTRIBUTES: tuple[str, ...] = (
+TextAttribute = Literal[
     "name",
     "description",
     "notes",
@@ -398,7 +367,8 @@ TEXT_ATTRIBUTES: tuple[str, ...] = (
     "data_classification",
     "encryption_at_rest",
     "encryption_in_transit",
-)
+]
+TEXT_ATTRIBUTES: tuple[TextAttribute, ...] = get_args(TextAttribute)
 
 #: Marks a term that matches a whole word only: ``java$`` does not reach
 #: ``javascript`` and ``log$`` does not reach ``login``. A term without it

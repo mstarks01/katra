@@ -1,0 +1,393 @@
+# What a person reads about each Candidate rule of ASVS, by its rule ID, and the
+# terms that katra looks for. The conditions are in `rules.rego`. The order of the
+# rules here is their order in a lane.
+#
+# These texts and terms belong to this repository. ASVS states no condition for a
+# requirement, and no technology.
+#
+# - `question` is what the rule asks the lane agent.
+# - `effect` says what an answer about a fact that the rule reads informs, as the
+#   early list shows it to the owner.
+# - `informed_by` names the predicates whose fact bears on whether the requirements
+#   of the rule apply (ADR 0117). The early list ranks a question kind from it, but
+#   the prior of ASVS names no question kind, so these rows do not move the order.
+# - `terms` are literal words in lower case. A term matches at the start of a word, and
+#   one with a `$` matches a whole word only. `attributes` says where katra looks, and
+#   with none it looks in each text attribute. A lead shows the first attribute that
+#   answers and the first term in it.
+# - `facts` names each fact that the condition gives.
+#
+# A term only raises a lead. No term rules a requirement out (ADR 0027). Choose a term
+# from what a submitter writes, and check what else it matches.
+
+# The protocols of a data flow that carries the web. `rest` is a whole word, so
+# "restricted" is not REST. The list can only satisfy the precondition, because it does
+# not hold each web protocol (ADR 0135).
+[precondition]
+terms = [
+  "http", "rest$", "restful", "graphql", "soap", "grpc", "websocket", "ws://", "wss://",
+]
+attributes = ["protocol"]
+
+[rules.encoding-and-sanitization-database]
+lane = "encoding-and-sanitization"
+question = """
+This system stores data in a query-driven store. Does the application build queries \
+from input, and how?"""
+effect = "Informs whether the checks for queries built from input apply."
+informed_by = ["content-validation-encodes"]
+terms = [
+  "sql", "postgres", "mysql", "mariadb", "sqlite", "oracle", "mongo", "dynamodb",
+  "cassandra", "bigquery", "redshift", "database",
+]
+facts = ["attribute", "term", "value"]
+
+[rules.encoding-and-sanitization-rich-text-input]
+lane = "encoding-and-sanitization"
+question = """
+This system accepts authored text from a user. Does anything sanitize it before it is \
+rendered or stored?"""
+effect = "Informs whether the checks for text that users author apply."
+informed_by = ["content-validation-encodes"]
+terms = [
+  "rich text", "wysiwyg", "markdown", "user-generated", "user generated", "comment",
+  "html editor",
+]
+facts = ["attribute", "term", "value"]
+
+[rules.encoding-and-sanitization-xml-parser]
+lane = "encoding-and-sanitization"
+question = """
+This system parses XML. Are external entities and schema references disabled?"""
+effect = "Informs whether the checks for unsafe XML parsing apply."
+informed_by = ["code-execution", "content-validation-encodes"]
+terms = ["xml", "soap", "xslt", "xsd", "svg"]
+facts = ["attribute", "term", "value"]
+
+[rules.validation-and-business-logic-client-side-code]
+lane = "validation-and-business-logic"
+question = """
+This system runs code on an untrusted side. Which side enforces each validation rule?"""
+effect = "Informs whether the checks for validation on an untrusted side apply."
+informed_by = ["content-validation-validates"]
+terms = [
+  "javascript", "browser", "single-page", "single page", "client-side", "react",
+  "angular", "vue", "mobile app",
+]
+facts = ["attribute", "term", "value"]
+
+[rules.validation-and-business-logic-multi-step-flow]
+lane = "validation-and-business-logic"
+question = """
+This system runs a business flow in stages. Can a stage be reached out of order or \
+replayed?"""
+effect = "Informs whether the checks for steps taken out of order apply."
+informed_by = ["authorization-scope-checks-each-request"]
+terms = ["checkout", "wizard", "multi-step", "multi step", "onboarding", "workflow"]
+facts = ["attribute", "term", "value"]
+
+[rules.web-frontend-security-browser-frontend]
+lane = "web-frontend-security"
+question = """
+This system serves a browser. Which response headers, cookie attributes and origin \
+rules does it set?"""
+effect = "Informs whether the checks for browser headers and origin rules apply."
+informed_by = ["security-configuration-headers"]
+terms = [
+  "browser", "web ui", "web app", "webapp", "web frontend", "web portal", "html",
+  "single-page", "single page", "react", "angular", "vue",
+]
+facts = ["attribute", "term", "value"]
+
+[rules.web-frontend-security-cookies]
+lane = "web-frontend-security"
+question = "This system sets cookies. Which attributes does each one carry?"
+effect = "Informs whether the checks for cookie attributes apply."
+informed_by = ["security-configuration-cookies"]
+terms = ["cookie", "set-cookie"]
+facts = ["attribute", "term", "value"]
+
+[rules.web-frontend-security-cors]
+lane = "web-frontend-security"
+question = """
+This system answers a cross-origin caller. Which origins does it allow, and does it \
+allow credentials?"""
+effect = "Informs whether the checks for cross-origin access apply."
+informed_by = ["security-configuration-cross-origin"]
+terms = ["cors", "cross-origin", "cross origin", "access-control-allow"]
+facts = ["attribute", "term", "value"]
+
+# No name here, because a process with the name "websocket gateway" answers no question
+# about a flow.
+[rules.api-and-web-service-websocket]
+lane = "api-and-web-service"
+question = """
+This system carries a WebSocket. Is the handshake authenticated and the transport \
+protected?"""
+effect = "Informs whether the checks for WebSocket connections apply."
+informed_by = ["capacity-limits-size", "security-configuration-cross-origin"]
+terms = ["websocket", "ws://", "wss://", "socket.io"]
+attributes = ["protocol", "technology", "description"]
+facts = ["attribute", "term", "value"]
+
+# The words of a submitter for an upload, and not those of the protocol: a supplier
+# "sends documents", a user "imports a CSV". Bare `document` also finds "documented
+# policy" and bare `import` finds "important", so these two are whole words with each
+# inflection.
+[rules.file-handling-file-upload]
+lane = "file-handling"
+question = """
+This system accepts an uploaded file. What limits its size, its type and where it \
+lands?"""
+effect = "Informs whether the checks for uploaded files apply."
+informed_by = ["capacity-limits-size", "code-execution", "content-validation-validates"]
+terms = [
+  "upload", "attachment", "multipart", "artifact", "registry", "document$",
+  "documents$", "import$", "imports$", "imported$", "avatar", "image", "photo", "csv",
+  "spreadsheet",
+]
+facts = ["attribute", "term", "value"]
+
+[rules.authentication-authentication]
+lane = "authentication"
+question = """
+This system authenticates a caller. Which factors does it accept and what documents \
+them?"""
+effect = "Informs whether the authentication checks apply."
+informed_by = ["capacity-limits-rate"]
+terms = [
+  "authenticat", "login", "log in", "sign-in", "sign in", "sso", "credential", "mfa",
+]
+facts = ["attribute", "term", "value"]
+
+[rules.authentication-password-auth]
+lane = "authentication"
+question = """
+This system accepts a password. What rules govern its length, its storage and its \
+rotation?"""
+effect = "Informs whether the password checks apply."
+informed_by = ["capacity-limits-rate"]
+terms = ["password", "passphrase", "basic auth"]
+facts = ["attribute", "term", "value"]
+
+[rules.session-management-sessions]
+lane = "session-management"
+question = """
+This system holds a session. How is its token generated, bound and terminated?"""
+effect = "Informs whether the session checks apply."
+informed_by = ["security-configuration-cookies"]
+terms = ["session", "cookie", "jsessionid"]
+facts = ["attribute", "term", "value"]
+
+# The last four terms name the property and no format, because a submitter states the
+# property first. Bare `token` is not here, because a server looks up an opaque token.
+# Bare `claims` is not here, because it finds insurance claims.
+[rules.self-contained-tokens-self-contained-tokens]
+lane = "self-contained-tokens"
+question = """
+This system carries a self-contained token. Which algorithms and claims does the \
+verifier accept?"""
+effect = "Informs whether the checks for self-contained tokens apply."
+informed_by = ["provenance-integrity", "provenance-sender"]
+terms = [
+  "jwt", "json web token", "jws", "jwe", "bearer token", "id token", "assertion",
+  "signed token", "stateless token", "self-contained",
+]
+facts = ["attribute", "term", "value"]
+
+# A submitter writes "company SSO" and "identity provider" more often than a name of the
+# protocol. "SSO" can also mean SAML, which is not in this chapter. The lane agent
+# judges that.
+[rules.oauth-and-oidc-oauth]
+lane = "oauth-and-oidc"
+question = """
+This system uses OAuth or OIDC. Which grant, which redirect URIs and which client \
+authentication?"""
+effect = "Informs whether the OAuth and OpenID Connect checks apply."
+informed_by = ["destination", "provenance-sender"]
+terms = [
+  "oauth", "oidc", "openid", "authorization server", "keycloak", "auth0", "okta",
+  "sso", "single sign-on", "single sign on", "identity provider", "identity broker",
+  "federated", "federation",
+]
+facts = ["attribute", "term", "value"]
+
+[rules.cryptography-encryption]
+lane = "cryptography"
+question = """
+This system encrypts something. Which algorithm, which mode and which key management?"""
+effect = "Informs whether the encryption and key checks apply."
+informed_by = ["security-configuration-secret-store", "stored-copy-access-encrypted"]
+terms = ["encrypt", "aes", "cipher", "kms", "hsm", "tls"]
+facts = ["attribute", "term", "value"]
+
+[rules.data-protection-browser-frontend]
+lane = "data-protection"
+question = """
+This system serves a browser. Does anything stop sensitive data being cached or stored \
+on the client?"""
+effect = "Informs whether the checks for sensitive data kept in a browser apply."
+informed_by = ["data-exposure-minimal-fields"]
+terms = [
+  "browser", "web ui", "web app", "webapp", "web frontend", "web portal", "html",
+  "single-page", "single page", "react", "angular", "vue",
+]
+facts = ["attribute", "term", "value"]
+
+[rules.authorization-privileged-role]
+lane = "authorization"
+question = """
+This system distinguishes one kind of caller from another. What decides which \
+functions and which records each may reach?"""
+effect = "Informs whether the checks for access to functions and records apply."
+informed_by = [
+  "authorization-scope-checks-each-request", "authorization-scope-checks-ownership",
+  "authorization-scope-least-privilege",
+]
+terms = [
+  "admin", "administrator", "role", "permission", "rbac", "entitlement", "tenant",
+  "privileged", "moderator", "back-office", "superuser",
+]
+facts = ["attribute", "term", "value"]
+
+# Only the two attributes of the channel. A process with the name "tls terminator" is no
+# flow that speaks TLS, and a description can name an insurance certificate.
+[rules.secure-communication-transport]
+lane = "secure-communication"
+question = """
+This system speaks over a network. What protects the channel, and which party's \
+certificate is verified?"""
+effect = "Informs whether the checks for channel protection apply."
+informed_by = ["transport-encryption"]
+terms = ["http", "tls", "ssl", "mtls", "certificate", "wss"]
+attributes = ["protocol", "encryption_in_transit"]
+facts = ["attribute", "term", "value"]
+
+# Not bare `config` or `deploy`, which are ordinary words of a description, such as
+# "device configuration".
+[rules.configuration-secret-material]
+lane = "configuration"
+question = """
+This system holds configuration or a secret. Where does it live, who can read it, and \
+how is it rotated?"""
+effect = "Informs whether the checks for secrets and configuration apply."
+informed_by = ["security-configuration-secret-store"]
+terms = [
+  "secret", "credential", "environment variable", "env var", "vault", "feature flag",
+  "api key", "access key", "iam role", "service account", "application config",
+]
+facts = ["attribute", "term", "value"]
+
+# Not bare `build`, which also finds "builds the weekly rota".
+[rules.secure-coding-and-architecture-third-party-component]
+lane = "secure-coding-and-architecture"
+question = """
+This system runs code or trusts a component it did not author. What fixes the version, \
+and what checks it before it runs?"""
+effect = "Informs whether the checks for third-party components apply."
+informed_by = [
+  "update-process-scheduled", "update-process-tested",
+  "update-process-vulnerability-alerts",
+]
+terms = [
+  "dependency", "dependencies", "lockfile", "package registry", "container image",
+  "third-party", "third party", "open source", "sbom", "artifact", "ci/cd",
+  "build pipeline", "npm", "pypi", "maven",
+]
+facts = ["attribute", "term", "value"]
+
+# Not bare `log`, which finds "login", and not bare `audit`, which finds a food safety
+# audit.
+[rules.security-logging-and-error-handling-log-or-audit-trail]
+lane = "security-logging-and-error-handling"
+question = """
+This system records what happened. What reaches the log, what is kept out of it, and \
+who is alerted?"""
+effect = "Informs whether the logging and alert checks apply."
+informed_by = [
+  "audit-evidence-record-protected", "data-exposure-clean-logs",
+  "failure-handling-alerts",
+]
+terms = [
+  "logging", "logs", "log file", "log record", "audit log", "audit trail", "siem",
+  "alerting", "telemetry", "stack trace", "error handling",
+]
+facts = ["attribute", "term", "value"]
+
+# Not bare `turn` and `stun`, which are ordinary words.
+[rules.webrtc-real-time-media]
+lane = "webrtc"
+question = """
+This system carries real-time media or a peer connection. What authenticates the \
+signalling, and what encrypts the media?"""
+effect = "Informs whether the checks for real-time media apply."
+informed_by = ["capacity-limits-rate", "capacity-limits-size"]
+terms = [
+  "webrtc", "stun server", "turn server", "sdp", "peer connection", "peer-to-peer",
+  "video call", "voice call", "screen share", "data channel",
+]
+facts = ["attribute", "term", "value"]
+
+[rules.secure-communication-unverified-transit]
+lane = "secure-communication"
+question = """
+Nothing states what protects this channel. Which requirement of the chapter does the \
+input leave open, and which does it settle?"""
+effect = "Informs which checks for channel protection stay open."
+informed_by = ["transport-encryption"]
+facts = ["encryption_in_transit", "encryption_state", "protocol"]
+
+[rules.authorization-shared-account]
+lane = "authorization"
+question = """
+One credential reaches this store for every caller. What restricts which records each \
+caller may reach through it?"""
+effect = "Informs whether the checks for one credential that all callers share apply."
+informed_by = ["record-attribution"]
+terms = [
+  "shared", "single account", "single credential", "single user", "same account",
+  "one account", "full read", "read/write", "read-write", "read and write",
+  "all tables",
+]
+attributes = ["authentication"]
+facts = ["attribute", "term", "value"]
+
+[rules.data-protection-classified-store]
+lane = "data-protection"
+question = """
+This store carries a stated classification. What protection does that classification \
+require, and what states it is in place?"""
+effect = "Informs whether the checks for classified data in this store apply."
+informed_by = ["data-exposure-restricted-readers", "stored-copy-access-restricted"]
+terms = ["confidential", "restricted", "secret", "sensitive", "regulated", "pii"]
+attributes = ["data_classification"]
+facts = ["attribute", "term", "value"]
+
+# What an element says when it holds a record of what happened.
+[rules.security-logging-and-error-handling-write-with-no-record]
+lane = "security-logging-and-error-handling"
+question = """
+This process writes an asset the standard expects a record of. What records the write, \
+and does the record name the actor or only the service?"""
+effect = "Informs whether the checks for writes that no record names apply."
+informed_by = ["record-attribution"]
+terms = [
+  "log$", "logs$", "logging", "logged", "audit", "receipt", "journal", "history",
+  "event",
+]
+attributes = ["name", "description"]
+facts = ["assets", "authentication", "record_named_anywhere"]
+
+[rules.validation-and-business-logic-crossing-from-an-entity]
+lane = "validation-and-business-logic"
+question = """
+A party outside the system's control submits this flow across a boundary. Which side \
+validates what it carries, and what says so?"""
+effect = "Informs whether the checks for input from an outside party apply."
+informed_by = [
+  "capacity-limits-quota", "capacity-limits-rate", "content-validation-validates",
+]
+facts = [
+  "crossing_decided", "data_description", "destination_zone",
+  "destination_zone_assumed", "source_kind", "source_zone", "source_zone_assumed",
+]

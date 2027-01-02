@@ -40,7 +40,7 @@ from katra.diagram_model import (
 from katra.diagrams import DiagramRefusal, DiagramStructure, read_diagram
 from katra.execution import GraphFailed
 from katra.extraction_gate import parse_extraction
-from katra.frameworks.asvs.rules import asvs_precondition
+from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
 from katra.jobs import JobRecord, PipelineCompleted
 from katra.prompt_bounds import (
@@ -526,8 +526,9 @@ def test_a_process_row_decides_the_asvs_precondition_where_no_edge_has_a_label()
 
     assert issues == []
     assert web is not None and silent is not None
-    assert asvs_precondition(RecordGraph.of_projected(web, None)) == "satisfied"
-    assert asvs_precondition(RecordGraph.of_projected(silent, None)) == "undecidable"
+    precondition = PACKAGES["asvs"].precondition
+    assert precondition(RecordGraph.of_projected(web, None)) == "satisfied"
+    assert precondition(RecordGraph.of_projected(silent, None)) == "undecidable"
 
 
 @pytest.mark.parametrize("other", ["Auth-v2", "Auth"])

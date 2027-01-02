@@ -154,6 +154,6 @@ simulation asks in the same rounds, through `next_round`.
 the maintainer reads it. The maintainer reviewed all 345 rows and all 166
 capabilities.
 
-The presence tests in `frameworks/asvs/rules.py` stay as leads for a lane. They
-decide no applicability.
+The rules on terms in the rule folder of ASVS (ADR 0187) stay as leads for a lane.
+They decide no applicability.
 

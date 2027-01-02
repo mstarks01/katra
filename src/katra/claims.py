@@ -2785,6 +2785,19 @@ class BlockSummary(BaseModel):
     rejected_count: int = Field(ge=0)
 
 
+#: What a package's **Precondition** can answer about a **Valid System Model**.
+#:
+#: **Three results, not two**, and the third is not a rounding of the second.
+#: This repo already refuses to collapse "no" into "nothing said" for an
+#: **Unknown** attribute, for a **Provider Capability** and for a **Provider
+#: Smoke** answer, and the reason is the same here: the caller's remedy differs.
+#: ``refuted`` means do not name this framework for this system; ``undecidable``
+#: means the input never said, and answering it is a matter of submitting more.
+#:
+#: Fails closed — only ``satisfied`` runs the framework.
+PreconditionResult = Literal["satisfied", "refuted", "undecidable"]
+
+
 class ScopeRefusal(NamedTuple):
     """Why a framework's lanes did not run: the scope state that says so, and the
     reason.

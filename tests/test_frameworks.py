@@ -48,6 +48,7 @@ from tests.factories import (
     package_answering,
     package_whose_precondition,
     valid_model,
+    without_processes,
 )
 from tests.graph_memory import MemoryGraph, memory_record
 from tests.test_graph_api import record_graph
@@ -296,7 +297,7 @@ def _undecidable_models():
     flows_only = [
         (
             f"no process, flows {first!r} and {second!r}",
-            _without_processes(first, second),
+            without_processes(first, second),
         )
         for first, second in pairs
     ]
@@ -313,15 +314,6 @@ def _undecidable_models():
         ("no process, no flow", bare),
         ("unsaid interfaces, non-web flows", unsaid),
     ]
-
-
-def _without_processes(*protocols):
-    model = valid_model()
-    flows = [
-        flow.model_copy(update={"protocol": protocol})
-        for flow, protocol in zip(model.data_flows, protocols, strict=True)
-    ]
-    return model.model_copy(update={"processes": [], "data_flows": flows})
 
 
 def _only_a_submission_decides(model, asked):

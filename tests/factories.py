@@ -1167,6 +1167,29 @@ def valid_model(source_label: str = DEFAULT_DESCRIPTION_LABEL) -> SystemModel:
     )
 
 
+def without_processes(*protocols: str) -> SystemModel:
+    """A model with no process: the two flows of :func:`valid_model` run between
+    its entity and its store, one in each direction, and state ``protocols``."""
+    model = valid_model()
+    ends = (model.external_entities[0].id, model.data_stores[0].id)
+    flows = [
+        flow.model_copy(
+            update={
+                "id": f"flow:{source}>{destination}>{flow.id.rpartition('>')[2]}",
+                "source": source,
+                "destination": destination,
+                "protocol": protocol,
+            }
+        )
+        for flow, protocol, (source, destination) in zip(
+            model.data_flows, protocols, (ends, ends[::-1]), strict=True
+        )
+    ]
+    return model.model_copy(
+        update={"processes": [], "data_flows": flows, "assumptions": []}
+    )
+
+
 #: A drawn network: the trust boundaries, each element as its name, its type
 #: and its trust boundary (``None`` is no trust boundary), and each one-way
 #: data flow as its source, its destination and its label.

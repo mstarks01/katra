@@ -26,8 +26,8 @@ from katra.analysis import (
     states_a_protocol,
     through_paths,
 )
-from katra.candidates import graph_crossing_facts
 from katra.coverage import unknown_controls
+from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
 from katra.system_model import (
     CORE_ASSET_TAGS,
@@ -434,8 +434,11 @@ class TestACrossingHasThreeOutcomes:
         """The flag rides in the facts, so no rule re-derives it from the zones."""
         model = self.unplaced(valid_model(), "process:web-app")
         decided = {
-            graph_crossing_facts(crossing)["crossing_decided"]
-            for crossing in record_graph(model, None).crossings()
+            lead.facts["crossing_decided"]
+            for package in PACKAGES.values()
+            for rule in package.rules
+            for lead in rule.fire(record_graph(model, None))
+            if "source_zone" in lead.facts
         }
 
         assert False in decided

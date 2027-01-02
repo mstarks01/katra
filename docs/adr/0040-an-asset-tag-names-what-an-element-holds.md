@@ -109,5 +109,5 @@ So the rubric rates an outage on the dependent set, and the lane reads the
 - Every **Framework Package** sees the shorter vocabulary at once, because the
   tags are the System Model's and the System Model is the service's. STRIDE's
   rubric and its denial-of-service lane are the consumers that change. ASVS
-  reads assets through `AUDITED_ASSET_TAGS`, a subset of the data classes, so
-  it holds no retired tag and its behaviour is unchanged.
+  reads assets in one rule of its `rules.rego`, which names a subset of the data
+  classes, so it holds no retired tag and its behaviour is unchanged.

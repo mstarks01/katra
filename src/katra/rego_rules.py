@@ -1,9 +1,13 @@
-"""The Candidate rules of a **Framework Package** that are in Rego (ADR 0187).
+"""The Candidate rules and the **Precondition** of a **Framework Package**, which
+are in Rego (ADR 0187).
 
-A rule folder holds two files. ``rules.rego`` holds the condition of each rule,
-and ``rules.toml`` holds its lane and its texts. :func:`load_rules` makes them
-into :class:`~katra.candidates.Rule` values, so each reader of a rule reads one
-shape.
+A rule folder holds two files. ``rules.rego`` holds the condition of each rule
+and of the precondition. ``rules.toml`` holds the lane, the texts and the terms of
+each rule. :func:`load_rules` makes them into :class:`~katra.candidates.Rule`
+values and two functions, so each reader of a package reads one shape.
+
+**A rule never searches a text.** ``rules.toml`` lists literal terms, katra finds
+them (:mod:`katra.rule_input`), and the rule reads the hits.
 
 **A rule folder is untrusted**, also the folder of a framework that katra ships.
 Each check here and in ``rule_engine/src/allow.rs`` names what katra accepts and
@@ -19,7 +23,8 @@ the scopes of the facts that a lead rests on (:func:`~katra.scopes.join_scopes`)
 and writes their texts.
 
 **A rule that cannot answer stops the work.** Each fault raises
-:class:`RuleFault`, and none reads as "no leads". The package gate runs each
+:class:`RuleFault`, and none reads as "no leads" or as an answer of the
+precondition. The package gate runs each
 rule on an empty graph, so an install with no engine fails at its start.
 
 ``python -m katra.build_rule_engine`` builds the engine.
@@ -38,7 +43,7 @@ from functools import cache, partial
 from itertools import chain
 from pathlib import Path
 from subprocess import TimeoutExpired
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, NamedTuple, Self
 from weakref import WeakKeyDictionary
 
 from pydantic import (
@@ -46,11 +51,12 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    TypeAdapter,
     ValidationError,
+    model_validator,
 )
 
 from katra import graph_api
+from katra.analysis import TEXT_ATTRIBUTES, TextAttribute
 from katra.assertions import PredicateName, graph_subject_type
 from katra.candidates import (
     JoinedFacts,
@@ -60,18 +66,19 @@ from katra.candidates import (
     fact_text,
     facts_text,
 )
+from katra.claims import PreconditionResult, UnknownRef
 from katra.errors import ConfigError
 from katra.free_text import free_text_fault
 from katra.graph_api import SettledFacts, SystemGraph, graph_element_nodes
 from katra.host_needs import kernel_accepts_limits
 from katra.install_paths import DEFAULT_RULE_ENGINE_DIR
 from katra.model_size import MAX_ELEMENTS
-from katra.rule_input import document
+from katra.rule_input import TermList, document
 from katra.sandbox import Parser
 from katra.sandbox_runner import OutputTooLarge, RunLimits, run
 from katra.scopes import ScopedStep, ScopeJoin, join_scopes
 
-__all__ = ["RULE_ENGINE", "RULE_ENGINE_FLAGS", "RuleFault", "load_rules"]
+__all__ = ["RULE_ENGINE", "RULE_ENGINE_FLAGS", "LeadRules", "RuleFault", "load_rules"]
 
 #: The program that the build writes in ``rule_engine/``.
 RULE_ENGINE = DEFAULT_RULE_ENGINE_DIR / "target" / "release" / "katra-rule-engine"
@@ -89,8 +96,8 @@ NOT_BUILT = (
 
 #: The longest wait for the leads of one graph, and the most bytes of them and
 #: of an error. The largest graph that the service admits takes less than 1 s and
-#: gives less than 1 MB.
-LIMITS = RunLimits(seconds=30, stdout=4 * 1024**2, stderr=65_536)
+#: gives less than 10 MB, where the rules of ASVS show a text on each element.
+LIMITS = RunLimits(seconds=30, stdout=16 * 1024**2, stderr=65_536)
 
 #: The files of a rule folder, and the most bytes of each one.
 RULE_FILES = frozenset({"rules.rego", "rules.toml"})
@@ -104,6 +111,13 @@ MAX_FILE_BYTES = 65_536
 #: STRIDE.
 MAX_FACT_READS = 5_000_000
 MAX_LEAD_CHARS = 20_000_000
+
+#: The most terms of a rule folder together, and the most characters of them. The
+#: search of each term reads the text of the whole model. The worst folder and the
+#: worst model that the service admits measured 7 s, and the terms of ASVS less than
+#: 1 s.
+MAX_TERMS = 400
+MAX_TERM_CHARS = 3_000
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +142,41 @@ def _free_text(text: str) -> str:
 Line = Annotated[str, Field(min_length=1, max_length=600), AfterValidator(_free_text)]
 
 
+def _once(attributes: tuple[TextAttribute, ...]) -> tuple[TextAttribute, ...]:
+    if len(set(attributes)) < len(attributes):
+        raise ValueError("an attribute is there two times")
+    return attributes
+
+
+def _term(text: str) -> str:
+    if text != text.lower():
+        raise ValueError("a term is in lower case")
+    return _free_text(text)
+
+
+#: A literal term, as :func:`~katra.analysis.matches_term` reads it: a ``$`` at its
+#: end says that it matches a whole word only.
+Term = Annotated[
+    str, Field(pattern=r"^[^$]+\$?$", max_length=40), AfterValidator(_term)
+]
+
+
+class Terms(BaseModel):
+    """What katra looks for in the text of each element, and in which
+    attributes, each in order of preference. Each attribute is there one time, so the
+    limit on the terms limits the work."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    terms: tuple[Term, ...] = ()
+    attributes: Annotated[
+        tuple[TextAttribute, ...], Field(min_length=1), AfterValidator(_once)
+    ] = TEXT_ATTRIBUTES
+
+    def listed(self) -> TermList:
+        return TermList(self.terms, self.attributes)
+
+
 class FactText(BaseModel):
     """One fact of a lead that code writes from the catalog facts that the lead
     rests on. ``of`` names their predicates, and with none it is each fact."""
@@ -139,11 +188,9 @@ class FactText(BaseModel):
     of: frozenset[PredicateName] = frozenset()
 
 
-class RuleText(BaseModel):
+class RuleText(Terms):
     """The row of one rule in ``rules.toml``. ``facts`` names each fact that the
     rule gives, and ``words`` each text that it writes itself."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
 
     lane: Slug
     question: Line
@@ -152,6 +199,32 @@ class RuleText(BaseModel):
     facts: frozenset[Slug] = frozenset()
     words: frozenset[Slug] = frozenset()
     texts: tuple[FactText, ...] = ()
+
+
+class RuleFile(BaseModel):
+    """``rules.toml``. A precondition that is ``always`` is satisfied by each
+    model. Else ``rules.rego`` decides it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    precondition: Literal["always"] | Terms
+    rules: Annotated[dict[Slug, RuleText], Field(max_length=100)]
+
+    @model_validator(mode="after")
+    def _check_terms(self) -> Self:
+        listed = (self.decides, *self.rules.values())
+        terms = [term for one in listed for term in one.terms]
+        if len(terms) > MAX_TERMS or sum(map(len, terms)) > MAX_TERM_CHARS:
+            raise ValueError(
+                f"the folder has more than {MAX_TERMS} terms or {MAX_TERM_CHARS}"
+                " characters of them"
+            )
+        return self
+
+    @property
+    def decides(self) -> Terms:
+        """The terms of the precondition."""
+        return Terms() if self.precondition == "always" else self.precondition
 
 
 #: The places of the facts of one step in
@@ -178,20 +251,36 @@ class Lead(BaseModel):
     shared: tuple[tuple[str, str], ...] = Field(default=(), max_length=1)
 
 
+class DecidingFact(BaseModel):
+    """An attribute whose value can decide the precondition."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    element: str
+    attribute: str
+
+
+class Decision(BaseModel):
+    """What ``rules.rego`` answers for the precondition."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    result: PreconditionResult
+    facts: Annotated[tuple[DecidingFact, ...], Field(max_length=MAX_ELEMENTS)]
+
+
 class Answer(BaseModel):
     """What the engine gives for one graph: the leads of each rule by rule ID,
     and the joins that many leads share. A rule gives at most as many leads as a
-    model can have elements."""
+    model can have elements. ``precondition`` is there where ``rules.rego``
+    decides it."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
     leads: dict[str, Annotated[tuple[Lead, ...], Field(max_length=MAX_ELEMENTS)]]
     shared_joins: dict[str, dict[str, Joins]]
+    precondition: Decision | None = None
 
-
-_ROWS: TypeAdapter[dict[Slug, RuleText]] = TypeAdapter(
-    Annotated[dict[Slug, RuleText], Field(max_length=100)]
-)
 
 #: The text of each ``form`` of a :class:`FactText`.
 _FORMS: Mapping[str, Callable[[Sequence[graph_api.Observation]], str]] = {
@@ -210,28 +299,47 @@ def _each(values: Iterator[str]) -> str:
     return ", ".join(sorted(set(values)))
 
 
-def load_rules(framework: str, folder: Path) -> tuple[Rule, ...]:
-    """The rules of ``framework`` in ``folder``, in the order of ``rules.toml``."""
+class LeadRules(NamedTuple):
+    """What a rule folder gives to its package. ``precondition_facts`` names the
+    facts that can decide ``precondition``."""
+
+    rules: tuple[Rule, ...]
+    precondition: Callable[[SystemGraph], PreconditionResult]
+    precondition_facts: Callable[[SystemGraph], tuple[UnknownRef, ...]]
+
+
+class _Found(NamedTuple):
+    """What the rules of one folder find on one graph."""
+
+    leads: dict[str, list[JoinedMatch]]
+    precondition: PreconditionResult
+    precondition_facts: tuple[UnknownRef, ...]
+
+
+def load_rules(framework: str, folder: Path) -> LeadRules:
+    """The rules of ``framework`` in ``folder``, in the order of ``rules.toml``,
+    and its precondition."""
     try:
         files = _read(folder)
         rules = files["rules.rego"]
-        rows = _ROWS.validate_python(tomllib.loads(files["rules.toml"]))
+        data = RuleFile.model_validate(tomllib.loads(files["rules.toml"]))
     except (OSError, ValueError, RecursionError) as exc:
         raise RuleFault(f"the rules of {framework} do not load: {exc}"[:1000]) from None
     # A graph does not change, and an entry goes with its graph.
-    held: WeakKeyDictionary[SystemGraph, dict[str, list[JoinedMatch]]] = (
-        WeakKeyDictionary()
-    )
+    held: WeakKeyDictionary[SystemGraph, _Found] = WeakKeyDictionary()
 
-    def find(rule_id: str, graph: SystemGraph) -> Iterator[JoinedMatch]:
+    def found(graph: SystemGraph) -> _Found:
         if graph not in held:
             try:
-                held[graph] = _evaluate(framework, rules, rows, graph)
+                held[graph] = _evaluate(framework, rules, data, graph)
             except RuleFault as exc:
                 raise RuleFault(f"the rules of {framework} do not run: {exc}") from None
-        return iter(held[graph][rule_id])
+        return held[graph]
 
-    return tuple(
+    def find(rule_id: str, graph: SystemGraph) -> Iterator[JoinedMatch]:
+        return iter(found(graph).leads[rule_id])
+
+    loaded = tuple(
         Rule(
             rule_id=rule_id,
             lane=row.lane,
@@ -240,7 +348,14 @@ def load_rules(framework: str, folder: Path) -> tuple[Rule, ...]:
             effect=row.effect,
             informed_by=row.informed_by,
         )
-        for rule_id, row in rows.items()
+        for rule_id, row in data.rules.items()
+    )
+    if data.precondition == "always":
+        return LeadRules(loaded, lambda graph: "satisfied", lambda graph: ())
+    return LeadRules(
+        loaded,
+        lambda graph: found(graph).precondition,
+        lambda graph: found(graph).precondition_facts,
     )
 
 
@@ -264,11 +379,11 @@ def _read(folder: Path) -> dict[str, str]:
     return texts
 
 
-def _evaluate(
-    framework: str, rules: str, rows: Mapping[str, RuleText], graph: SystemGraph
-) -> dict[str, list[JoinedMatch]]:
-    """What each rule of the text ``rules`` finds on ``graph``, by rule ID."""
-    read = document(graph)
+def _evaluate(framework: str, rules: str, data: RuleFile, graph: SystemGraph) -> _Found:
+    """What the text ``rules`` finds on ``graph``."""
+    rows = data.rules
+    searched = {rule_id: row.listed() for rule_id, row in rows.items() if row.terms}
+    read = document(graph, searched, data.decides.listed())
     request = json.dumps({"rules": rules, "input": read}).encode()
     try:
         found = Answer.model_validate_json(_run(framework, request))
@@ -283,6 +398,9 @@ def _evaluate(
             f"rules.rego and rules.toml name other rules: rules.rego gives no"
             f" {missing}, and {extra} that rules.toml does not name"[:500]
         )
+    if (found.precondition is None) != (data.precondition == "always"):
+        raise RuleFault("rules.rego and rules.toml do not agree on the precondition")
+    decided = found.precondition or Decision(result="satisfied", facts=())
     observations = graph.observations()
     elements = {node.id for node in graph_element_nodes(graph)}
     texts = set(_texts(read))
@@ -351,12 +469,27 @@ def _evaluate(
             raise RuleFault("the leads hold too many characters")
         return JoinedMatch(lead.elements, facts, joined)
 
-    return {
-        rule_id: [
-            hit for lead in found.leads[rule_id] if (hit := match(rule_id, row, lead))
-        ]
-        for rule_id, row in rows.items()
-    }
+    def deciding(fact: DecidingFact) -> UnknownRef:
+        try:
+            graph.attribute(fact.element, fact.attribute)
+        except (KeyError, TypeError):
+            raise RuleFault(
+                "a fact of the precondition is no attribute of its element"
+            ) from None
+        return UnknownRef(element_id=fact.element, attribute=fact.attribute)
+
+    return _Found(
+        {
+            rule_id: [
+                hit
+                for lead in found.leads[rule_id]
+                if (hit := match(rule_id, row, lead))
+            ]
+            for rule_id, row in rows.items()
+        },
+        decided.result,
+        tuple(map(deciding, decided.facts)),
+    )
 
 
 def _texts(value: Any) -> Iterator[str]:
