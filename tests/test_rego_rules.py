@@ -10,25 +10,37 @@ import json
 import os
 import re
 import subprocess
+import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from katra import host_needs, rego_rules, sandbox, sandbox_runner
 from katra.candidates import generate_candidates
-from katra.frameworks import PACKAGES, validate_package
+from katra.claims import UnknownRef
+from katra.frameworks import (
+    PACKAGES,
+    PRECONDITION_RESULTS,
+    FrameworkPackage,
+    PreconditionError,
+    run_precondition,
+    validate_package,
+)
 from katra.graph_api import RecordGraph, SystemGraph
 from katra.install_paths import DEFAULT_FRAMEWORKS_DIR, DEFAULT_RULE_ENGINE_DIR
 from katra.model_size import MAX_ELEMENTS
 from katra.rego_rules import MAX_FILE_BYTES, RuleFault, load_rules
 from katra.report_marks import LeadInWords
-from tests.factories import valid_model, write_text
+from tests.factories import HANG_SECONDS, valid_model, write_text
 from tests.test_rule_joins import CLERK, LOGIN, catalog
 from tests.test_scopes import named
 from webapp.report_export import _answered_lines
 
 TOML = """
-[a-rule]
+precondition = "always"
+
+[rules.a-rule]
 lane = "spoofing"
 question = "Is it so?"
 effect = "Informs a test."
@@ -56,7 +68,7 @@ def _graph() -> SystemGraph:
 
 def _hits(folder: Path, graph: SystemGraph | None = None) -> list:
     """The leads of the one rule of ``folder``."""
-    (rule,) = load_rules("hostile", folder)
+    (rule,) = load_rules("hostile", folder).rules
     return list(rule.find_on_graph(graph or _graph()))
 
 
@@ -118,8 +130,8 @@ class TestTheFiles:
     [
         ('effect = "Informs a test."', 'effect = "Informs a test."\nhtml = "x"'),
         ('question = "Is it so?"', ""),
-        ("[a-rule]", '["A rule"]'),
-        ("[a-rule]", "[a-rule.deeper]"),
+        ("[rules.a-rule]", '[rules."A rule"]'),
+        ("[rules.a-rule]", "[rules.a-rule.deeper]"),
         ('"Is it so?"', f'"{"x" * 601}"'),
         ('"Is it so?"', '"two\\nlines"'),
         ('"Is it so?"', '"\\u202etxet"'),
@@ -132,6 +144,20 @@ class TestTheFiles:
         ('words = ["own-word"]', 'words = ["some own words"]'),
         ("informed_by = []", 'informed_by = []\ntexts = [{key = "x", form = "html"}]'),
         ("lane", "lane = "),
+        ('precondition = "always"\n', ""),
+        ('precondition = "always"', 'precondition = "never"'),
+        ('precondition = "always"', '[precondition]\nscript = "x"'),
+        ("informed_by = []", 'informed_by = []\nterms = ["SQL"]'),
+        ("informed_by = []", 'informed_by = []\nterms = ["$"]'),
+        ("informed_by = []", 'informed_by = []\nterms = ["a$b"]'),
+        ("informed_by = []", 'informed_by = []\nterms = ["two\\nlines"]'),
+        ("informed_by = []", 'informed_by = []\nterms = ["http://evil.example"]'),
+        ("informed_by = []", f'informed_by = []\nterms = ["{"x" * 41}"]'),
+        ("informed_by = []", f"informed_by = []\nterms = {['x'] * 401}"),
+        ("informed_by = []", f"informed_by = []\nterms = {['x' * 40] * 76}"),
+        ("informed_by = []", 'informed_by = []\nattributes = ["trust_zone"]'),
+        ("informed_by = []", 'informed_by = []\nattributes = ["notes", "notes"]'),
+        ("informed_by = []", "informed_by = []\nattributes = []"),
     ],
 )
 def test_a_data_file_outside_its_schema_is_refused(old, new, tmp_path):
@@ -150,7 +176,7 @@ def test_a_data_file_outside_its_schema_is_refused(old, new, tmp_path):
 )
 def test_a_text_in_another_language_passes(text, tmp_path):
     folder = _folder(tmp_path / "rules", toml=TOML.replace("Is it so?", text))
-    (rule,) = load_rules("hostile", folder)
+    (rule,) = load_rules("hostile", folder).rules
     assert rule.question == text
 
 
@@ -353,6 +379,26 @@ class TestTheSandbox:
         for check in (rego_rules._parser, host_needs.kernel_accepts_limits):
             check.cache_clear()
 
+    def test_the_engine_ends_where_the_c_library_draws_its_key_again(self):
+        """glibc draws a random key at its start. It refuses one key in 38,000 and
+        makes the next one from the clock, until the key is good. A filter with no
+        ``getrandom`` makes each start do that."""
+        start = (
+            "import sys; from katra import sandbox;"
+            "row = sandbox.CONFINEMENTS['rule-engine'];"
+            "row = row._replace(calls=row.calls - {'getrandom'});"
+            "sandbox.CONFINEMENTS = {'rule-engine': row};"
+            "sandbox.main(['rule-engine', sys.argv[1], 'hostile'])"
+        )
+        ended = subprocess.run(
+            [sys.executable, "-c", start, str(rego_rules.RULE_ENGINE)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=HANG_SECONDS,
+            check=False,
+        )
+        assert ended.returncode != sandbox.FAULT_EXIT
+
     def test_the_engine_runs_in_the_sandbox_with_no_environment(
         self, tmp_path, monkeypatch
     ):
@@ -439,7 +485,7 @@ class TestTheAnswer:
 
     def test_texts_that_read_too_many_facts_are_a_fault(self, tmp_path, monkeypatch):
         """The limit counts each fact of a lead for each text and each lead."""
-        text = '[[a-rule.texts]]\nkey = "said"\nform = "words"\n'
+        text = '[[rules.a-rule.texts]]\nkey = "said"\nform = "words"\n'
         joined = '{"elements": [input.flows[0].id], "joins": [[[0]]]}'
         rego = _lead(joined, body="some n in [1, 2, 3]")
         folder = _folder(tmp_path / "rules", rego, TOML + text)
@@ -469,7 +515,7 @@ class TestTheAnswer:
         )
         hits = _hits(folder, graph)
         assert {hit.joined.evidence for hit in hits} == {"conditional"}
-        (rule,) = load_rules("hostile", folder)
+        (rule,) = load_rules("hostile", folder).rules
         held = sum(
             len(rule.question)
             + len(rule.effect)
@@ -518,6 +564,136 @@ class TestTheAnswer:
         graph = RecordGraph.of_projected(model, None)
         folder = _folder(tmp_path / "rules", _lead(SHOWN % "f.protocol"))
         assert _hits(folder, graph)[0].facts == {"shown": text}
+
+
+#: A rule file whose one rule gives a lead on each hit of its terms, and whose
+#: precondition is ``%s``.
+DECIDES = """package katra.hostile
+answer := {"leads": {"a-rule": leads}, "shared_joins": {}, "precondition": decided}
+leads := [{"elements": [h.element], "facts": [{"shown": h.term}]} |
+\tsome h in input.hits["a-rule"]
+]
+decided := %s
+"""
+DECIDED = TOML.replace('"always"', "{}")
+
+
+class TestTheTerms:
+    def _found(self, terms: str, text: str, tmp_path: Path) -> list[str]:
+        """The terms that a rule with ``terms`` finds in ``text``."""
+        model = valid_model()
+        for element in model.elements():
+            element.description = ""
+        model.processes[0].description = text
+        rego = DECIDES % '{"result": "satisfied", "facts": []}'
+        toml = f'{DECIDED}terms = {terms}\nattributes = ["description"]\n'
+        folder = _folder(tmp_path / "rules", rego, toml)
+        hits = _hits(folder, RecordGraph.of_projected(model, None))
+        return [hit.facts["shown"] for hit in hits]
+
+    def test_a_pattern_is_literal_text(self, tmp_path):
+        """A term can hold each sign of a regular expression, and it has no effect
+        as one."""
+        assert self._found('["(a+)+", ".*", "[x]"]', "aaaa x", tmp_path) == []
+        assert self._found('[".*"]', "the text .* here", tmp_path) == [".*"]
+
+    def test_the_first_term_of_the_list_is_the_hit(self, tmp_path):
+        assert self._found('["two$", "one"]', "one and TWO", tmp_path) == ["two$"]
+        assert self._found('["two$", "one"]', "one and twofold", tmp_path) == ["one"]
+
+    def test_a_term_in_another_language_is_found(self, tmp_path):
+        found = self._found('["gr\u00f6\u00dfe"]', "Die GR\u00d6\u00dfE", tmp_path)
+        assert found == ["gr\u00f6\u00dfe"]
+
+
+#: Each answer of a precondition outside of its schema or of its document.
+HOSTILE_DECISIONS = {
+    "another result": '{"result": "maybe", "facts": []}',
+    "a yes or no": '{"result": true, "facts": []}',
+    "no result": '{"facts": []}',
+    "an unknown key": '{"result": "satisfied", "facts": [], "html": "<b>"}',
+    "a value that no rule gives": '{"result": r, "facts": []} if some r in []',
+    "an element that the graph does not hold": (
+        '{"result": "undecidable", "facts":'
+        ' [{"element": "flow:invented", "attribute": "protocol"}]}'
+    ),
+    "an invented attribute": (
+        '{"result": "undecidable", "facts":'
+        ' [{"element": f.id, "attribute": "<b>"} | some f in input.flows]}'
+    ),
+    "an attribute of another type": (
+        '{"result": "undecidable", "facts":'
+        ' [{"element": f.id, "attribute": "interface_kind"} | some f in input.flows]}'
+    ),
+    "an attribute that holds no text": (
+        '{"result": "undecidable", "facts":'
+        ' [{"element": f.id, "attribute": "assets"} | some f in input.flows]}'
+    ),
+    "more facts than a model has elements": (
+        '{"result": "undecidable", "facts":'
+        ' [{"element": input.flows[0].id, "attribute": "protocol"} |'
+        f" some n in {list(range(MAX_ELEMENTS + 1))}]}}"
+    ),
+}
+
+
+class TestThePrecondition:
+    def _package(self, folder: Path) -> FrameworkPackage:
+        """STRIDE with the precondition of ``folder``."""
+        loaded = load_rules("hostile", folder)
+        return replace(
+            PACKAGES["stride"],
+            precondition=loaded.precondition,
+            precondition_facts=loaded.precondition_facts,
+        )
+
+    @pytest.mark.parametrize("result", PRECONDITION_RESULTS)
+    def test_each_answer_and_its_facts_arrive(self, result, tmp_path):
+        decided = (
+            f'{{"result": "{result}", "facts": [{{"element": f.id,'
+            ' "attribute": "protocol"} | some f in input.flows]}'
+        )
+        folder = _folder(tmp_path / "rules", DECIDES % decided, DECIDED)
+        package, graph = self._package(folder), _graph()
+        assert run_precondition(package, graph) == result
+        assert package.precondition_facts(graph) == tuple(
+            UnknownRef(element_id=flow.id, attribute="protocol")
+            for flow in valid_model().data_flows
+        )
+
+    @pytest.mark.parametrize("name", HOSTILE_DECISIONS)
+    def test_an_answer_outside_the_schema_is_a_fault(self, name, tmp_path):
+        rego = DECIDES % HOSTILE_DECISIONS[name]
+        package = self._package(_folder(tmp_path / "rules", rego, DECIDED))
+        with pytest.raises(PreconditionError, match="do not run"):
+            run_precondition(package, _graph())
+        with pytest.raises(RuleFault, match="do not run"):
+            package.precondition_facts(_graph())
+
+    def test_an_engine_that_fails_is_a_fault_and_no_answer(self, tmp_path, monkeypatch):
+        folder = _folder(
+            tmp_path / "rules",
+            DECIDES % '{"result": "satisfied", "facts": []}',
+            DECIDED,
+        )
+        package = self._package(folder)
+        monkeypatch.setattr(rego_rules, "RULE_ENGINE", tmp_path / "none")
+        with pytest.raises(PreconditionError, match="the rule engine is not built"):
+            run_precondition(package, _graph())
+
+    def test_the_two_files_agree_on_who_decides(self, tmp_path):
+        """``always`` in one file and a condition in the other is a fault, so no
+        condition is lost with no sign."""
+        decides = DECIDES % '{"result": "refuted", "facts": []}'
+        for rego, toml in ((decides, TOML), (GOOD, DECIDED)):
+            with pytest.raises(RuleFault, match="do not agree on the precondition"):
+                _hits(_folder(tmp_path / "rules", rego, toml))
+
+    def test_always_is_satisfied_with_no_run_of_the_engine(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(rego_rules, "RULE_ENGINE", tmp_path / "none")
+        package = self._package(_folder(tmp_path / "rules"))
+        assert run_precondition(package, _graph()) == "satisfied"
+        assert package.precondition_facts(_graph()) == ()
 
 
 def test_a_hostile_framework_changes_no_lead_of_another_one(tmp_path):

@@ -18,7 +18,6 @@ from katra.bands import Band, band_of
 from katra.claims import (
     SEVERITY_ORDER,
     Claim,
-    UnknownRef,
     derive_severity_level,
 )
 from katra.frameworks import (
@@ -26,7 +25,6 @@ from katra.frameworks import (
     FrameworkPackage,
     IdRule,
     KnowledgeTables,
-    PreconditionResult,
     TargetBatches,
     ThreatCategory,
     TypeCategories,
@@ -41,7 +39,13 @@ from katra.frameworks.stride.record import (
     DraftThreat,
     StrideCategory,
 )
-from katra.frameworks.stride.rules import PREDICATE_CLASSES, PREDICATE_READERS, RULES
+from katra.frameworks.stride.rules import (
+    PREDICATE_CLASSES,
+    PREDICATE_READERS,
+    RULES,
+    stride_precondition,
+    stride_precondition_facts,
+)
 from katra.graph_api import SystemGraph, graph_element_nodes
 from katra.system_model import ELEMENT_TYPE_NOUNS, ElementPrefix
 
@@ -59,26 +63,6 @@ class StrideOptions(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid")
-
-
-def stride_precondition(graph: SystemGraph) -> PreconditionResult:
-    """What STRIDE asks of a **Valid System Model**: nothing beyond validity.
-
-    **Total, and declared rather than absent.** STRIDE-per-element applies to
-    any system that can be drawn as a data-flow graph, which is exactly what a
-    valid model is, so every one of them satisfies this. Writing it out is what
-    keeps the precondition a required member: a package exempt from declaring
-    one would be a package whose scope nothing states, and a framework that
-    *does* scope itself would then be the odd case rather than the ordinary one.
-    """
-    del graph  # every valid model satisfies STRIDE
-    return "satisfied"
-
-
-def stride_precondition_facts(graph: SystemGraph) -> tuple[UnknownRef, ...]:
-    """No fact decides STRIDE's precondition: it is total, so never undecidable."""
-    del graph
-    return ()
 
 
 # Document -> the candidate rules that select it. The direction is

@@ -65,7 +65,7 @@ def test_the_asvs_rules_find_the_same_on_the_second_implementation_of_each_case(
 
 
 def test_the_text_of_a_graph_goes_with_the_graph():
-    """The text of a graph that the presence tests read
+    """The text of a graph that the rules on terms read
     (:func:`~katra.graph_api.graph_text`) stays only while the graph lives."""
     model, catalog = fixture(min(FIXTURES))
     graph = record_graph(model, catalog)

@@ -22,13 +22,14 @@ writes no file.
 
 An ``allow`` filter lets through only the calls of its table, and refuses each
 other call with ``EPERM``. :data:`DECODER_ALLOWED` is the table of the image
-decoder and of the rule engine. The table holds no ``execve``, so the launcher
-opens the command as a file descriptor before the filter, and the filter lets
-through each ``execveat`` whose directory descriptor is that descriptor. A
-filter reads no path, and the kernel ignores the directory descriptor of an
-absolute path, so that rule also lets through an ``execveat`` of an absolute
-path. So the decoder puts on a second filter that refuses each ``execveat`` as
-its first step, before it reads its input, and it cannot run another program.
+decoder, and :data:`ENGINE_ALLOWED` is the table of the rule engine. Neither
+holds ``execve``, so the launcher opens the command as a file descriptor before
+the filter, and the filter lets through each ``execveat`` whose directory
+descriptor is that descriptor. A filter reads no path, and the kernel ignores
+the directory descriptor of an absolute path, so that rule also lets through an
+``execveat`` of an absolute path. So the decoder puts on a second filter that
+refuses each ``execveat`` as its first step, before it reads its input, and it
+cannot run another program.
 The filter lets through the ``seccomp`` call that puts on one more filter, with
 no flag, for that step. The rule engine puts on no second filter: a program
 that it runs in its place stays under the filter, with no file and no socket.
@@ -93,6 +94,7 @@ SystemCall = Literal[
     "exit_group",
     "seccomp",
     "getrandom",
+    "clock_gettime",
     "fchmodat2",
     "socket",
     "socketpair",
@@ -209,6 +211,7 @@ _X86_64: dict[SystemCall, int] = {
     "exit_group": 231,
     "seccomp": 317,
     "getrandom": 318,
+    "clock_gettime": 228,
     "fchmodat2": 452,
     "socket": 41,
     "socketpair": 53,
@@ -429,6 +432,12 @@ DECODER_ALLOWED: frozenset[SystemCall] = frozenset(
     }
 )
 
+#: The calls that the filter of the rule engine lets through. A build with glibc
+#: draws a random key at its start and, where the key has too few or too many bits,
+#: draws the next one from the clock. Without that call, the loop does not end.
+# partial: the calls that the engine makes
+ENGINE_ALLOWED: frozenset[SystemCall] = DECODER_ALLOWED | {"clock_gettime"}
+
 #: How a filter reads its table: ``allow`` lets through only the calls of
 #: the table, and ``deny`` refuses only the calls of the table.
 FilterMode = Literal["allow", "deny"]
@@ -465,13 +474,13 @@ class Confinement(NamedTuple):
 #: The limits of each parser, by its name on the command line. The image
 #: decoder gets no Landlock rule set: its filter refuses each ``open`` and
 #: ``openat``, so it opens no file. The rule engine is a static program that
-#: also reads only stdin, so the calls of the decoder are enough for it.
+#: also reads only stdin.
 CONFINEMENTS: Mapping[Parser, Confinement] = {
     "diagram-reader": Confinement("deny", READER_DENIED, None, landlock=True),
     "image-decoder": Confinement(
         "allow", DECODER_ALLOWED, 512 * 1024**2, landlock=False
     ),
-    "rule-engine": Confinement("allow", DECODER_ALLOWED, 512 * 1024**2, landlock=False),
+    "rule-engine": Confinement("allow", ENGINE_ALLOWED, 512 * 1024**2, landlock=False),
 }
 
 

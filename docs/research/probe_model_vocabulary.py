@@ -6,7 +6,7 @@ from the repository root::
     uv run python docs/research/probe_model_vocabulary.py
 
 It reads the 13 blessed corpus models under ``evals/corpus/*/model.json`` and
-the ASVS presence tests, and reports four things:
+the ASVS rules that look for terms, and reports four things:
 
 1. which attribute answers an ASVS presence test, over every element;
 2. how many presence tests survive if ``description`` and ``notes`` are removed;
@@ -22,14 +22,24 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from collections import Counter
 from pathlib import Path
 
 from katra.analysis import CONTROL_ATTRIBUTES, control_state, matches_term
-from katra.frameworks.asvs.rules import PRESENCE_TESTS
+from katra.rego_rules import RuleFile
 from katra.system_model import SystemModel
 
 CORPUS = Path("evals/corpus")
+RULES = RuleFile.model_validate(
+    tomllib.loads(Path("src/katra/frameworks/asvs/lead_rules/rules.toml").read_text())
+).rules
+#: The rules that read terms and are no presence test.
+OTHER_RULES = {
+    "authorization-shared-account",
+    "data-protection-classified-store",
+    "security-logging-and-error-handling-write-with-no-record",
+}
 PROSE_ATTRIBUTES = frozenset({"description", "notes"})
 
 #: Phrases a submitter writes to say a fact is *not* stated. Used only to
@@ -53,7 +63,9 @@ def fired_tests(model: SystemModel, skip: frozenset[str]) -> tuple[set[str], Cou
     """Presence tests this model answers, and which attribute answered each."""
     fired: set[str] = set()
     answered: Counter = Counter()
-    for test in PRESENCE_TESTS:
+    for rule_id, test in RULES.items():
+        if rule_id in OTHER_RULES:
+            continue
         for element in model.elements():
             for attribute in test.attributes:
                 if attribute in skip:
@@ -63,7 +75,7 @@ def fired_tests(model: SystemModel, skip: frozenset[str]) -> tuple[set[str], Cou
                     continue
                 lowered = value.lower()
                 if any(matches_term(term, lowered) for term in test.terms):
-                    fired.add(test.rule_id)
+                    fired.add(rule_id)
                     answered[attribute] += 1
                     break
     return fired, answered

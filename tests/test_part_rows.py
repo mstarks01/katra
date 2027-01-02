@@ -36,7 +36,7 @@ from katra.assertions import (
 )
 from katra.claims import UnknownRef
 from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, part_answers
-from katra.frameworks.stride.rules import RULES as STRIDE_RULES
+from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
 from katra.links import (
     ANSWERS_LABEL,
@@ -697,7 +697,7 @@ class TestTheWorkOverManyPlaces:
             model, _, earlier = self.answered(count)
 
             def work():
-                for rule in STRIDE_RULES:
+                for rule in PACKAGES["stride"].rules:
                     rule.fire(RecordGraph.of_projected(model, earlier))
                 link_questions(RecordGraph.of_projected(model, earlier))
 

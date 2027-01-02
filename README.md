@@ -105,9 +105,9 @@ first start, the app installs the parsers' locked packages and builds the
 reader from them, so that start needs a network connection. Where the
 install fails, the app logs a warning that names the command to run.
 
-The app runs the STRIDE rules in the rule engine, a small Rust program that it
-builds at each start. Cargo builds only what changed, so this is quick after the
-first start. An analysis does not run without the engine.
+The app runs the rules of each framework in the rule engine, a small Rust
+program that it builds at each start. Cargo builds only what changed, so this is
+quick after the first start. An analysis does not run without the engine.
 
 No model is selected in the shipped configuration. Choose both the `base` model
 (extraction and repair) and the `strong` model (framework analysis and review),

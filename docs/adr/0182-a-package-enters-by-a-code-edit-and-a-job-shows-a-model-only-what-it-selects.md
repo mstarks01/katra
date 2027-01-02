@@ -229,9 +229,9 @@ case. Over the 48 predicates of `unprojected_predicates()`:
 | Package | `required` | `evidence` | `unused` |
 | --- | ---: | ---: | ---: |
 | STRIDE | 43: 10 that a rule ID in `PREDICATE_READERS` reads, 32 that the `informed_by` of `rules.toml` names, and `represented-by`, which rule code reads | 5: `administrative-authority`, `authorization-grant`, `credential-custody`, `credential-lifetime` and `tenant-ownership` | 0 |
-| ASVS | 27, each named in `INFORMED_BY`. Its applicability rules read Capabilities and no predicate. | 21 | 0 |
+| ASVS | 27, each named in the `informed_by` of `rules.toml`. Its applicability rules read Capabilities and no predicate. | 21 | 0 |
 
-The ASVS prior names no **Question Kind**, so its `INFORMED_BY` rows move no
+The ASVS prior names no **Question Kind**, so its `informed_by` rows move no
 early question today (`MOVES_THE_EARLY_ORDER` in
 `tests/test_rule_informed_by.py`). The ruling counts them as `required`.
 The vocabulary of a job that selects ASVS is the whole installed vocabulary. A
@@ -254,8 +254,7 @@ a predicate. Three places link a predicate to the code of a package:
 
 - `PREDICATE_READERS` gives the rule ID of each rule that reads a predicate
   (ADR 0042).
-- The `informed_by` of a rule is in `rules.toml` for STRIDE (ADR 0187) and in the
-  table `INFORMED_BY` for ASVS. It gives the predicates whose fact bears on the
+- The `informed_by` of a rule is in `rules.toml` (ADR 0187). It gives the predicates whose fact bears on the
   rule's finding. The early list ranks a Question Kind from it.
 - `rules.rego` of STRIDE reads `represented-by` directly.
 

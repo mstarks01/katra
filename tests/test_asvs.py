@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import random
 import re
+import tomllib
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
@@ -28,12 +29,11 @@ from evals.critic_review.loading import corpus_model
 from evals.harness.bundle import stored_model
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra.analysis import (
-    TEXT_ATTRIBUTES,
     WHOLE_WORD,
     held_text,
     matches_term,
 )
-from katra.candidates import MAX_FACT_CHARS
+from katra.candidates import MAX_FACT_CHARS, Rule
 from katra.capabilities import CAPABILITIES
 from katra.claims import (
     Ground,
@@ -58,7 +58,6 @@ from katra.frameworks import (
     schemas_for,
     selectable_without_options,
 )
-from katra.frameworks.asvs import rules
 from katra.frameworks.asvs.catalog import (
     ASVS_VERSION,
     CHAPTERS,
@@ -79,10 +78,12 @@ from katra.frameworks.asvs.record import (
 from katra.frameworks.asvs.roster import replace_roster, roster_block
 from katra.graph_api import RecordGraph, graph_text
 from katra.markdown_loader import MarkdownLoader, split_sections
+from katra.rego_rules import RuleFile
 from katra.report import (
     FrameworkSelection,
     Report,
 )
+from katra.rule_input import TermList, document
 from katra.skills import lane_skill_doc
 from katra.sources import SourceLimits
 from katra.system_model import CapabilityStatement, Process
@@ -92,6 +93,7 @@ from tests.factories import (
     asvs_draft,
     stand_in_engine,
     valid_model,
+    without_processes,
 )
 from tests.test_graph_api import record_graph
 
@@ -100,6 +102,17 @@ STRIDE = PACKAGES["stride"]
 ASVS_ROOT = REPO_ROOT / "frameworks" / "asvs"
 
 package_loader = MarkdownLoader(ASVS_ROOT)
+RULES_TOML = REPO_ROOT / "src/katra/frameworks/asvs/lead_rules/rules.toml"
+
+
+def lead_rule(rule_id: str) -> Rule:
+    return next(rule for rule in ASVS.rules if rule.rule_id == rule_id)
+
+
+def term_lists() -> dict[str, TermList]:
+    """The terms of each rule that has them, by its rule ID."""
+    data = RuleFile.model_validate(tomllib.loads(RULES_TOML.read_text("utf-8")))
+    return {rule_id: row.listed() for rule_id, row in data.rules.items() if row.terms}
 
 
 # --- The package gate --------------------------------------------------------
@@ -577,8 +590,8 @@ def test_the_processes_decide_whatever_the_flows_leave_unsaid(kinds, expected):
     model = valid_model()
     template = model.processes[0]
     processes = [
-        template.model_copy(update={"id": f"process:p{index}", "interface_kind": kind})
-        for index, kind in enumerate(kinds)
+        template.model_copy(update={"id": process_id, "interface_kind": kind})
+        for process_id, kind in zip((template.id, "process:other"), kinds, strict=True)
     ]
     silent = [
         flow.model_copy(update={"protocol": "unknown"}) for flow in model.data_flows
@@ -628,8 +641,10 @@ def test_one_process_that_never_said_is_enough_to_let_a_protocol_answer():
     model = valid_model()
     template = model.processes[0]
     mixed = [
-        template.model_copy(update={"id": f"process:p{index}", "interface_kind": kind})
-        for index, kind in enumerate(("non-web", "unknown"))
+        template.model_copy(update={"id": process_id, "interface_kind": kind})
+        for process_id, kind in zip(
+            (template.id, "process:other"), ("non-web", "unknown"), strict=True
+        )
     ]
     web = [flow.model_copy(update={"protocol": "HTTPS"}) for flow in model.data_flows]
 
@@ -744,17 +759,8 @@ def test_a_model_with_no_processes_is_answered_by_its_flows(protocols, expected)
     a negation does not satisfy: "AMQP, not HTTP" and "HTTPS, not HTTP/2" read
     the same to a word match.
     """
-    model = valid_model()
-    flows = [
-        flow.model_copy(update={"protocol": protocol})
-        for flow, protocol in zip(model.data_flows, protocols, strict=True)
-    ]
-
     answer = run_precondition(
-        ASVS,
-        RecordGraph.of_projected(
-            model.model_copy(update={"processes": [], "data_flows": flows}), None
-        ),
+        ASVS, RecordGraph.of_projected(without_processes(*protocols), None)
     )
 
     assert answer == expected
@@ -775,16 +781,12 @@ def test_the_facts_name_each_flow_that_does_not_speak_web(protocols):
     open, which :func:`test_a_stated_protocol_is_never_asked_as_a_gate`
     holds.
     """
-    model = valid_model()
-    flows = [
-        flow.model_copy(update={"protocol": protocol})
-        for flow, protocol in zip(model.data_flows, protocols, strict=True)
-    ]
-    open_model = model.model_copy(update={"processes": [], "data_flows": flows})
+    open_model = without_processes(*protocols)
 
-    assert rules.asvs_precondition_facts(
-        RecordGraph.of_projected(open_model, None)
-    ) == tuple(UnknownRef(element_id=flow.id, attribute="protocol") for flow in flows)
+    assert ASVS.precondition_facts(RecordGraph.of_projected(open_model, None)) == tuple(
+        UnknownRef(element_id=flow.id, attribute="protocol")
+        for flow in open_model.data_flows
+    )
 
 
 @pytest.mark.parametrize(
@@ -802,12 +804,7 @@ def test_a_stated_protocol_is_never_asked_as_a_gate(protocols, asked):
     that no answer settles (ADR 0135)."""
     from katra.early_questions import early_questions
 
-    model = valid_model()
-    flows = [
-        flow.model_copy(update={"protocol": protocol})
-        for flow, protocol in zip(model.data_flows, protocols, strict=True)
-    ]
-    open_model = model.model_copy(update={"processes": [], "data_flows": flows})
+    open_model = without_processes(*protocols)
 
     gates = [
         question.key
@@ -818,7 +815,7 @@ def test_a_stated_protocol_is_never_asked_as_a_gate(protocols, asked):
     ]
 
     assert gates == [
-        UnknownRef(element_id=flows[index].id, attribute="protocol").key
+        UnknownRef(element_id=open_model.data_flows[index].id, attribute="protocol").key
         for index in asked
     ]
 
@@ -1430,44 +1427,36 @@ class TestNothingIsRuledOutByVocabulary:
 
     def test_the_upload_words_still_raise_a_candidate(self):
         """The vocabulary keeps its honest job: a lead for the lane agent."""
-        from katra.frameworks.asvs.rules import PRESENCE_TESTS
-
-        (upload,) = [t for t in PRESENCE_TESTS if t.predicate == "file-upload"]
+        upload = lead_rule("file-handling-file-upload")
         model = stored_model(CORPUS_DIR / "01-payments-checkout" / "model.json")
-        assert not list(rules._hits(record_graph(model, None), upload))
+        assert not upload.fire(record_graph(model, None))
         model.processes[0].description += " Suppliers upload compliance documents."
-        assert list(rules._hits(record_graph(model, None), upload))
+        assert upload.fire(record_graph(model, None))
 
     def test_a_lead_shows_the_term_that_matched_within_the_limit(self):
         """The lead shows the whole of a text that fits, so the lane reads the
         words that raised it."""
-        (upload,) = [t for t in rules.PRESENCE_TESTS if t.predicate == "file-upload"]
+        upload = lead_rule("file-handling-file-upload")
         model = valid_model()
         words = "Suppliers upload documents."
         text = "x" * (MAX_FACT_CHARS - len(words) - 1) + f" {words}"
         model.processes[0].description = text
 
-        ((_, facts),) = rules._hits(record_graph(model, None), upload)
+        (lead,) = upload.fire(record_graph(model, None))
 
-        assert facts["value"] == text
-        assert facts["term"] in facts["value"].lower()
+        assert lead.facts["value"] == text
+        assert str(lead.facts["term"]) in text.lower()
 
 
 class TestTheTermScreenKeepsEveryHit:
-    """``_hits`` tries a term value by value only where the whole text names it.
-
-    The screen reads :data:`TEXT_ATTRIBUTES`, so it is exact only while every
-    test reads a subset of them (#1316).
-    """
-
-    def test_every_presence_test_reads_text_the_screen_reads(self):
-        for test in rules.PRESENCE_TESTS:
-            assert set(test.attributes) <= set(TEXT_ATTRIBUTES), test.rule_id
+    """katra tries a term value by value only where the whole text names it
+    (#1316)."""
 
     def test_the_screened_hits_are_the_hits_of_every_term(self):
         rng = random.Random(1316)
+        lists = term_lists()
         words = [
-            term.rstrip(WHOLE_WORD) for t in rules.PRESENCE_TESTS for term in t.terms
+            term.rstrip(WHOLE_WORD) for held in lists.values() for term in held.terms
         ]
         words += ["x", "ws", "loginx", "_", "-", "\n"]
         base = valid_model()
@@ -1485,7 +1474,8 @@ class TestTheTermScreenKeepsEveryHit:
                 }
             )
             graph = record_graph(model, None)
-            for test in rules.PRESENCE_TESTS:
+            hits = document(graph, lists, TermList((), ()))["hits"]
+            for rule_id, test in lists.items():
                 every_term = []
                 for element in model.elements():
                     for attribute in test.attributes:
@@ -1501,10 +1491,10 @@ class TestTheTermScreenKeepsEveryHit:
                             break
 
                 screened = [
-                    (ids[0], fact["attribute"], fact["term"])
-                    for ids, fact in rules._hits(graph, test)
+                    (hit["element"], hit["attribute"], hit["term"])
+                    for hit in hits[rule_id]
                 ]
-                assert screened == every_term, test.rule_id
+                assert screened == every_term, rule_id
 
 
 class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
@@ -2016,7 +2006,7 @@ def test_the_three_interface_kinds_this_rule_reads_are_the_three_that_exist():
     kinds = get_args(Process.model_fields["interface_kind"].annotation)
 
     assert set(kinds) == {"web", "non-web", "unknown"}, (
-        "asvs_precondition refutes on 'every process says non-web' and answers"
+        "the precondition refutes on 'every process says non-web' and answers"
         " undecidable for anything else; decide where a new kind belongs"
     )
 

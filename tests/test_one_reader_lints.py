@@ -4203,12 +4203,6 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
-    "a web protocol for a web precondition": _OneReader(
-        lambda node: _loads(node, "WEB_PROTOCOL_TERMS"),
-        ("src/katra/frameworks/asvs/rules.py", "_speaks_web"),
-        {},
-        "",
-    ),
     "whether a child read its parent into a report": _OneReader(
         lambda node: _loads(node, "NON_LOCKING_STATUSES"),
         ("src/katra/jobs.py", "_holds_its_place"),

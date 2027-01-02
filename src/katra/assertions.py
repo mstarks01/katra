@@ -855,8 +855,9 @@ REGISTRY: Mapping[PredicateName, Predicate] = MappingProxyType(
         # The tiers ``prompts/extract.md`` defines for ``data_classification``,
         # and ``tests/test_assertions.py`` holds the two lists equal. What a
         # store holds is its description, never its tier: a source that lists
-        # the contents supports a tier as an inference, and ASVS's
-        # CLASSIFIED_STORE_TEST finds ``confidential`` in the projected field.
+        # the contents supports a tier as an inference, and the
+        # rule ``data-protection-classified-store`` of ASVS finds
+        # ``confidential`` in the projected field.
         "data-classification": Predicate(
             extracted=True,
             meaning="which sensitivity tier this component's data is in,"

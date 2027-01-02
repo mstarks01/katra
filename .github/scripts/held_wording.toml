@@ -133,7 +133,7 @@ whose crossing is undecided, so an edit changes model input; change it with a
 measured prompt change"""
 
 [[held]]
-file = "src/katra/frameworks/asvs/rules.py"
+file = "src/katra/frameworks/asvs/lead_rules/rules.toml"
 phrase = "A party outside the system's control submits this flow across a"
 rule = "boundary-term"
 reason = """a model reads the rule question with each candidate, also with one

@@ -13,7 +13,11 @@
 #   rests on. `form` is the text, and `of` names the predicates, or is absent for
 #   each fact. A lead leaves out a text with no fact.
 
-[spoofing-unverified-boundary-auth]
+# STRIDE applies to each system that a data flow graph shows, and a valid model is
+# one.
+precondition = "always"
+
+[rules.spoofing-unverified-boundary-auth]
 lane = "spoofing"
 question = """
 This flow crosses a trust boundary and states no verified caller identity. Who in the \
@@ -32,7 +36,7 @@ facts = [
   "source_zone_assumed",
 ]
 
-[spoofing-unverified-external-caller]
+[rules.spoofing-unverified-external-caller]
 lane = "spoofing"
 question = """
 An external system originates this flow and its authentication is unverified. Can \
@@ -43,7 +47,7 @@ Informs whether the analysis reports that someone can pose as this external syst
 informed_by = ["provenance-sender", "reachability-named-callers"]
 facts = ["authentication", "authentication_state", "source_kind"]
 
-[spoofing-second-factor-stated-absent]
+[rules.spoofing-second-factor-stated-absent]
 lane = "spoofing"
 question = """
 The sources say this interaction needs no second factor, and the graph shows the one \
@@ -61,7 +65,7 @@ texts = [
   { key = "identified", form = "words", of = ["represented-by"] },
 ]
 
-[spoofing-origin-stated-unverified]
+[rules.spoofing-origin-stated-unverified]
 lane = "spoofing"
 question = """
 The sources say the receiver of this flow does not check who supplied what it takes. \
@@ -75,7 +79,7 @@ texts = [
   { key = "basis", form = "basis" },
 ]
 
-[spoofing-standing-credential]
+[rules.spoofing-standing-credential]
 lane = "spoofing"
 question = """
 The sources say a credential this flow presents stays valid: it is not rotated, does \
@@ -92,7 +96,7 @@ texts = [
   { key = "identified", form = "words", of = ["represented-by"] },
 ]
 
-[tampering-unprotected-transit-crossing]
+[rules.tampering-unprotected-transit-crossing]
 lane = "tampering"
 question = """
 This flow crosses a trust boundary with no verified transport protection. What could \
@@ -112,7 +116,7 @@ facts = [
   "source_zone_assumed",
 ]
 
-[tampering-unverified-write-to-store]
+[rules.tampering-unverified-write-to-store]
 lane = "tampering"
 question = """
 This flow may write into a data store without a verified caller identity — read \
@@ -129,7 +133,7 @@ facts = [
   "operations",
 ]
 
-[tampering-signature-stated-unverified]
+[rules.tampering-signature-stated-unverified]
 lane = "tampering"
 question = """
 The sources say the receiver of this flow does not check who signed what it takes. Who \
@@ -143,7 +147,7 @@ texts = [
   { key = "basis", form = "basis" },
 ]
 
-[tampering-content-stated-unvalidated]
+[rules.tampering-content-stated-unvalidated]
 lane = "tampering"
 question = """
 The sources say the receiver of this flow does not check the contents of what it \
@@ -157,7 +161,7 @@ texts = [
   { key = "basis", form = "basis" },
 ]
 
-[repudiation-unattributable-action]
+[rules.repudiation-unattributable-action]
 lane = "repudiation"
 question = """
 An unverified caller acts on an element holding a graded asset. What record names the \
@@ -167,7 +171,7 @@ Informs whether the analysis reports actions that no record ties to an actor."""
 informed_by = ["audit-evidence-record-protected", "record-attribution"]
 facts = ["authentication", "authentication_state", "destination_assets"]
 
-[repudiation-shared-credential]
+[rules.repudiation-shared-credential]
 lane = "repudiation"
 question = """
 The sources say more than one principal holds a credential this flow presents. Could \
@@ -183,7 +187,7 @@ texts = [
   { key = "identified", form = "words", of = ["represented-by"] },
 ]
 
-[repudiation-record-names-intermediary]
+[rules.repudiation-record-names-intermediary]
 lane = "repudiation"
 question = """
 The sources say this component's records name only the component that passed a request \
@@ -197,7 +201,7 @@ texts = [
   { key = "basis", form = "basis" },
 ]
 
-[information-disclosure-unprotected-sensitive-transit]
+[rules.information-disclosure-unprotected-sensitive-transit]
 lane = "information-disclosure"
 question = """
 This flow has no verified transport protection and an endpoint holds a graded asset. \
@@ -212,7 +216,7 @@ informed_by = [
 ]
 facts = ["assets_in_transit", "encryption_in_transit", "encryption_state"]
 
-[information-disclosure-destination-stated-unverified]
+[rules.information-disclosure-destination-stated-unverified]
 lane = "information-disclosure"
 question = """
 The sources say the sender of this flow does not check that it reaches the right \
@@ -224,7 +228,7 @@ texts = [
   { key = "basis", form = "basis" },
 ]
 
-[information-disclosure-store-at-rest-unverified]
+[rules.information-disclosure-store-at-rest-unverified]
 lane = "information-disclosure"
 question = """
 This store states no verified protection at rest. Who reaches the storage layer \
@@ -244,7 +248,7 @@ facts = [
   "encryption_state",
 ]
 
-[information-disclosure-store-readers]
+[rules.information-disclosure-store-readers]
 lane = "information-disclosure"
 question = """
 Each element under `readers` reads this store through access it already holds. Each \
@@ -256,7 +260,7 @@ Informs whether the analysis reports what the readers of this store expose."""
 informed_by = ["data-exposure-clean-logs", "data-exposure-restricted-readers"]
 facts = ["assets", "callers_of_unknown_operation", "readers"]
 
-[denial-of-service-internet-exposed-process]
+[rules.denial-of-service-internet-exposed-process]
 lane = "denial-of-service"
 question = """
 This process is reachable from the internet. What does an unauthenticated request cost \
@@ -274,7 +278,7 @@ informed_by = [
 ]
 facts = ["exposure", "inbound_flows", "reachable_elements"]
 
-[denial-of-service-shared-dependency]
+[rules.denial-of-service-shared-dependency]
 lane = "denial-of-service"
 question = """
 Several callers depend on this element. If it slows or stops, which of them fail, and \
@@ -292,7 +296,7 @@ informed_by = [
 ]
 facts = ["assets", "distinct_callers", "inbound_flows"]
 
-[elevation-of-privilege-privilege-zone-crossing]
+[rules.elevation-of-privilege-privilege-zone-crossing]
 lane = "elevation-of-privilege"
 question = """
 This flow crosses a privilege or tenant boundary; `direction` says whether it runs \
@@ -322,7 +326,7 @@ facts = [
 ]
 words = ["into", "out-of"]
 
-[elevation-of-privilege-inbound-from-exposed-process]
+[rules.elevation-of-privilege-inbound-from-exposed-process]
 lane = "elevation-of-privilege"
 question = """
 An internet-facing process exercises authority across a boundary. What does whoever \
@@ -348,7 +352,7 @@ facts = [
   "source_zone_assumed",
 ]
 
-[spoofing-path-through-unplaced-element]
+[rules.spoofing-path-through-unplaced-element]
 lane = "spoofing"
 question = """
 This element is in no trust boundary. A flow comes in to it from `from_zone`, and a \
@@ -370,7 +374,7 @@ facts = [
   "to_zone_assumed",
 ]
 
-[tampering-path-through-unplaced-element]
+[rules.tampering-path-through-unplaced-element]
 lane = "tampering"
 question = """
 This element is in no trust boundary. A flow comes in to it from `from_zone`, and a \
@@ -392,7 +396,7 @@ facts = [
   "to_zone_assumed",
 ]
 
-[repudiation-path-through-unplaced-element]
+[rules.repudiation-path-through-unplaced-element]
 lane = "repudiation"
 question = """
 This element is in no trust boundary. A flow comes in to it from `from_zone`, and a \
@@ -413,7 +417,7 @@ facts = [
   "to_zone_assumed",
 ]
 
-[information-disclosure-path-through-unplaced-element]
+[rules.information-disclosure-path-through-unplaced-element]
 lane = "information-disclosure"
 question = """
 This element is in no trust boundary. A flow comes in to it from `from_zone`, and a \

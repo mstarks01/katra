@@ -771,7 +771,6 @@ class TestTheStoreReadersRule:
 
     def _fired(self, model):
         from katra.assertions import AssertionCatalog
-        from katra.frameworks.stride.rules import RULES
 
         rule = next(rule for rule in RULES if rule.rule_id == self.RULE)
         return {

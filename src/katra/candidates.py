@@ -23,18 +23,15 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import chain
 from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from katra import graph_api
-from katra.analysis import zone_facts
 from katra.assertions import PredicateName, QualifierKind
 from katra.graph_api import (
-    AttributeValue,
-    Crossing,
     SystemGraph,
     graph_scope_text,
 )
@@ -58,10 +55,7 @@ __all__ = [
     "fact_text",
     "facts_text",
     "generate_candidates",
-    "graph_crossing_facts",
     "leads",
-    "verified",
-    "with_rule_tables",
 ]
 
 # The longest text of a fact. A fact says which state an attribute is in, and
@@ -92,25 +86,6 @@ def clip_fact(value: str) -> str:
     """``value`` cut to :data:`MAX_FACT_CHARS`, with an ellipsis where the cut
     drops words."""
     return clipped(value, MAX_FACT_CHARS)
-
-
-def graph_crossing_facts(crossing: Crossing) -> dict[str, str | bool]:
-    """What every rule keyed on a crossing says about it
-    (:func:`~katra.analysis.zone_facts`)."""
-    return zone_facts(
-        crossing.source_zone,
-        crossing.destination_zone,
-        source_assumed=crossing.source_assumed,
-        destination_assumed=crossing.destination_assumed,
-        decided=crossing.decided,
-    )
-
-
-def verified(control: AttributeValue) -> bool:
-    """Whether a control reads ``stated``. A control that is unverified or
-    stated absent is a lead: both mean that the model carries no verified
-    control, and the facts tell the two apart."""
-    return control.reading == "stated"
 
 
 def fact_text(fact: graph_api.Observation) -> str:
@@ -327,35 +302,6 @@ class Candidate(BaseModel):
         return self
 
 
-def with_rule_tables(
-    rules: Sequence[Rule],
-    effects: Mapping[str, str],
-    informed_by: Mapping[str, frozenset[PredicateName]],
-) -> tuple[Rule, ...]:
-    """``rules``, each with its row of a package's ``effects`` and ``informed_by``
-    tables.
-
-    Each table is checked against the rules: a rule with no row, or a row for
-    no rule, raises. So a new rule cannot reach the early list with the
-    analyst's question as its reason, and cannot leave out which predicates
-    inform it.
-    """
-    ids = {rule.rule_id for rule in rules}
-    for name, table in (("effect sentence", effects), ("informed_by row", informed_by)):
-        if missing := sorted(ids - table.keys()):
-            raise ValueError(f"no {name} for the rules {missing}")
-        if extra := sorted(table.keys() - ids):
-            raise ValueError(f"{name}s for no rule: {extra}")
-    return tuple(
-        replace(
-            rule,
-            effect=effects[rule.rule_id],
-            informed_by=informed_by[rule.rule_id],
-        )
-        for rule in rules
-    )
-
-
 class CandidateSet(BaseModel):
     """One lane's candidates, plus the questions their rules put.
 
@@ -389,10 +335,9 @@ class Rule:
     #: What an answer about a fact the rule reads informs, as the early list
     #: shows it to the owner. ``question`` is what the lane reads.
     effect: str = ""
-    #: The predicates whose fact bears on this rule's finding (ADR 0117). The
-    #: package gives both, in ``rules.toml`` or through
-    #: :func:`with_rule_tables`. The rule need not fire on a row of one; the
-    #: early list reads this to rank a question kind.
+    #: The predicates whose fact bears on this rule's finding (ADR 0117). The rule
+    #: need not fire on a row of one; the early list reads this to rank a question
+    #: kind. ``rules.toml`` gives both.
     informed_by: frozenset[PredicateName] = frozenset()
 
     def fire(self, graph: SystemGraph) -> list[Candidate]:

@@ -14,8 +14,8 @@
 ## Context
 
 The ASVS **Precondition** reads the processes first. Where no process states an
-interface, it reads each **Data Flow**'s `protocol` against
-`WEB_PROTOCOL_TERMS`, a word list. For a model with no processes, the
+interface, it reads each **Data Flow**'s `protocol` against a word list:
+`[precondition]` in the `rules.toml` of ASVS. For a model with no processes, the
 precondition returned `refuted` when every flow stated a protocol and no
 protocol matched a term in the list.
 
@@ -37,10 +37,11 @@ no listed web protocol rules nothing out.
 process states a `non-web` interface. A model with no processes, whose flows
 name no listed web protocol, gives `undecidable`.
 
-`asvs_precondition_facts` names each flow that does not speak a listed web
-protocol, on the path with no processes. `_speaks_web` is the one reader of a
-web protocol for the precondition and its facts. The facts are candidates: a
-paused job asks one only where `open_attribute` says it is open.
+The facts of the precondition name each flow that does not speak a listed web
+protocol, on the path with no processes. `speaks_web` in the `rules.rego` of
+ASVS is the one reader of a web protocol for the precondition and its facts. The
+facts are candidates: a paused job asks one only where `open_attribute` says it
+is open.
 
 **Two shapes are the exceptions to ADR 0067.** Each is a model with no
 processes, where no fact that the package offers is open:

@@ -48,6 +48,7 @@ from katra.claims import (
     Claim,
     FrameworkAnalysis,
     FrameworkName,
+    PreconditionResult,
     ProposalBatch,
     RuledClaim,
     RulingBatch,
@@ -116,18 +117,6 @@ __all__ = [
     "vocabulary",
     "widest_fan_out",
 ]
-
-#: What a package's **Precondition** can answer about a **Valid System Model**.
-#:
-#: **Three results, not two**, and the third is not a rounding of the second.
-#: This repo already refuses to collapse "no" into "nothing said" for an
-#: **Unknown** attribute, for a **Provider Capability** and for a **Provider
-#: Smoke** answer, and the reason is the same here: the caller's remedy differs.
-#: ``refuted`` means do not name this framework for this system; ``undecidable``
-#: means the input never said, and answering it is a matter of submitting more.
-#:
-#: Fails closed — only ``satisfied`` runs the framework.
-PreconditionResult = Literal["satisfied", "refuted", "undecidable"]
 
 #: The three states, as a value the run-time gate can check a return against.
 PRECONDITION_RESULTS: tuple[PreconditionResult, ...] = get_args(PreconditionResult)
@@ -219,10 +208,9 @@ class FrameworkPackageError(ConfigError):
 class PreconditionError(FrameworkPackageError):
     """A package's precondition raised, or answered outside the three states.
 
-    **A defect in the build, not a fact about the input.** The member is typed
-    and mypy covers its construction, so reaching this means package code that
-    the type checker did not see — and the only safe reading of an answer the
-    contract does not define is no reading at all.
+    **A fault of the service, not a fact about the input.** The package code is
+    defective, or the rule engine gave no answer. The only safe reading of an
+    answer the contract does not define is no reading at all.
 
     Never read as ``refuted``, which is the whole reason this is an error rather
     than a fallback: refusing a framework on a defect drops a whole analysis the
@@ -1153,8 +1141,7 @@ def run_precondition(
     code it came from.
 
     The drawback: this runs after extraction, so a defective package wastes one
-    paid extraction. That is the right side to be wrong on — the check exists
-    for a build defect that should never reach a deployment, and the alternative
+    paid extraction. That is the right side to be wrong on — the alternative
     loses a framework's whole output quietly.
 
     Every caller runs it through here: the graph's run-time gate, and the eval
