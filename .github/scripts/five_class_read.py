@@ -496,22 +496,38 @@ def changed_paths(base: str, head: str) -> list[str]:
     return [path for path in listed.split("\0") if path]
 
 
-def table_text(base: str, table: Path) -> str:
-    """The text of ``table`` at ``base``. A base that holds no copy stops the
-    check with an error that names the table."""
-    path = f".github/scripts/{table.name}"
+def text_at(commit: str, path: str) -> str | None:
+    """The text of ``path`` at ``commit``, or ``None`` where git cannot show it."""
     shown = subprocess.run(
-        ["git", "show", "--end-of-options", f"{base}:{path}"],
+        ["git", "show", "--end-of-options", f"{commit}:{path}"],
         capture_output=True,
         text=True,
         check=False,
     )
-    if shown.returncode:
+    return None if shown.returncode else shown.stdout
+
+
+def paths_at(commit: str) -> list[str]:
+    """The path of each file that ``commit`` holds."""
+    listed = subprocess.run(
+        ["git", "ls-tree", "-r", "-z", "--name-only", "--end-of-options", commit],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return [path for path in listed.split("\0") if path]
+
+
+def table_text(base: str, table: Path) -> str:
+    """The text of ``table`` at ``base``. A base that holds no copy stops the
+    check with an error that names the table."""
+    path = f".github/scripts/{table.name}"
+    text = text_at(base, path)
+    if text is None:
         raise SystemExit(
-            f"The base commit {base} holds no {path}, so the check"
-            f" cannot read it: {shown.stderr.strip()}"
+            f"The base commit {base} holds no {path}, so the check cannot read it"
         )
-    return shown.stdout
+    return text
 
 
 def to_read(base: str, paths: Iterable[str]) -> list[str]:
