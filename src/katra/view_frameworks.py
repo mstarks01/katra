@@ -45,6 +45,7 @@ from katra.graph_api import (
     graph_nodes,
     graph_scope_text,
 )
+from katra.grounding import normalize
 from katra.install_paths import DEFAULT_FRAMEWORKS_DIR
 from katra.open_facts import (
     ASSET_WORDS,
@@ -240,9 +241,10 @@ def _loaded(name: str) -> ViewFramework | str:
         earlier = VIEW_NAMES[: VIEW_NAMES.index(name)]
         taken = {
             *FRAMEWORK_NAMES,
+            *(one for one in VIEW_NAMES if one != name),
             *map(view_display_name, (*FRAMEWORK_NAMES, *earlier)),
         }
-        if file.display_name.casefold() in map(str.casefold, taken):
+        if normalize(file.display_name) in map(normalize, taken):
             raise ValueError("another framework has its display name")
         _evaluate(framework, empty_graph())
     except (ConfigError, OSError, ValueError) as exc:

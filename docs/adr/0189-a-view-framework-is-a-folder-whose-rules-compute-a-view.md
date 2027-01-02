@@ -75,7 +75,7 @@ each View Framework with the same switch and the same restriction.
 | Files | The two files, with no link and no pipe. 256 KiB for each one |
 | Schema | A closed schema for `framework.toml` and for the answer. 300 requirements, 50 categories and 10 levels |
 | Names and texts | The ID, the category and the level have a closed pattern. Each text is one line that the free-text rule admits, and the page draws it as text |
-| The name on the page | 40 characters, and not the name of another framework. Two names that only look the same pass |
+| The name on the page | 40 characters, and not the name of another framework. A difference of case, of space or of font is no difference. Letters of another alphabet pass |
 | Rules | The allow list of the rule engine (ADR 0187) |
 | The input | Only the facts that a requirement names in `reads` |
 | The answer | IDs and no text. Each subject is of the kind that the requirement names, and each fact is one that the graph holds. katra writes the words. 1,000 subjects of a requirement, and 20,000 facts of a view |

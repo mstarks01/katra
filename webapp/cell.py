@@ -32,7 +32,6 @@ from katra.model_gate import reads_images
 from katra.model_tiers import READ_IMAGE_NODE, ModelTierConfig, NoVendorSelected
 from katra.sampling import SamplingConfig
 from katra.sources import SourceLimits
-from katra.view_frameworks import log_view_faults
 
 logger = logging.getLogger("webapp")
 
@@ -306,11 +305,7 @@ def build_startup(env: Mapping[str, str]) -> Startup:
 
     The bounds a job is held to are the deployment's own: the same source
     limits, budget and deadline ``/v1`` enforces.
-
-    The load of the View Frameworks is first. So no page runs one on the event
-    loop, also where the Deployment does not build.
     """
-    log_view_faults()
     loaded = None
     try:
         deployment = Deployment.from_env(env)

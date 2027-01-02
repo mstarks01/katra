@@ -20,6 +20,7 @@ from evals.harness.reference import CORPUS_DIR, load_corpus
 from katra import framework_config, view_frameworks
 from katra.claims import FRAMEWORK_NAMES
 from katra.deployment import Deployment
+from katra.errors import ConfigError
 from katra.framework_config import CARRIED_VAR, FrameworkConfigError, load_frameworks
 from katra.framework_views import unread_predicates
 from katra.graph_api import graph_nodes
@@ -47,7 +48,7 @@ from tests.test_webapp import (  # noqa: F401
     tiers,
 )
 from tests.view_reader import random_graph, states
-from webapp.cell import build_startup
+from webapp.cell import not_built
 from webapp.main import create_app
 from webapp.page_words import VIEW_REQUIREMENT_WORDS
 from webapp.workspace import Workspace
@@ -273,7 +274,9 @@ def test_no_state_says_that_a_requirement_is_met():
         STANDARD + STANDARD[STANDARD.index("[[") :],
         STANDARD + STANDARD[STANDARD.index("[[") :] * 300,
         STANDARD.replace("Second Standard", "stride"),
-        STANDARD.replace("Second Standard", "ACME example standard"),
+        STANDARD.replace("Second Standard", " ＳTRIDE "),
+        STANDARD.replace("Second Standard", "ACME  example standard"),
+        STANDARD.replace("Second Standard", EXAMPLE),
         "display_name = ",
     ],
     ids=lambda text: str(len(text)),
@@ -497,12 +500,16 @@ def test_a_folder_that_does_not_load_does_not_stop_the_start(second):
     assert deployment.carried_views == (SECOND,)
 
 
-def test_the_start_loads_each_standard_also_with_no_deployment(second, caplog):
+def test_the_start_loads_each_standard_also_with_no_deployment(
+    second,
+    caplog,
+):
     """No page then runs the rules of a folder to show its name or its fault."""
     second("answer := ")
-    startup = build_startup(TEST_TIER_ENV | {CARRIED_VAR: "no-such-framework"})
-    assert startup.error is not None
-    assert view_frameworks._loaded.cache_info().currsize == 2
+    startup = not_built(ConfigError("a fault of the configuration"))
+    app = create_app(startup, Workspace(store=memory_store()))
+    with TestClient(app, base_url=SECURE):
+        assert view_frameworks._loaded.cache_info().currsize == 2
     assert f"a View Framework is off: {SECOND} does not load" in caplog.text
 
 
