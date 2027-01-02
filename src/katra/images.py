@@ -77,9 +77,9 @@ DECODER = DEFAULT_IMAGE_DECODER_DIR.joinpath(
 #: gets a PNG of at most 2,576 px on its long edge and 3.75 MB, so a larger
 #: upload gives the model no more detail. A diagram export is a few MB, and a
 #: usual 12-megapixel phone photo is 2 to 6 MB. A full 48-megapixel photo, or
-#: an uncompressed BMP, gets the refusal that asks for a smaller
-#: export. The bound also holds the request body of an upload, and so the
-#: memory of the service, to about 14 MB.
+#: an uncompressed BMP, gets the refusal that asks for a smaller export. The
+#: bound also holds the request body of an upload, and so the memory of the
+#: service, to about 14 MB.
 MAX_IMAGE_BYTES = 10_000_000
 
 
@@ -99,8 +99,7 @@ IMAGE_EXTENSIONS = (
     ".heif",
 )
 
-#: The names of the formats of the decoder, as a page and a refusal say
-#: them.
+#: The names of the formats of the decoder, as a page and a refusal say them.
 DECODER_FORMAT_WORDS = "PNG, JPEG, WebP, GIF or BMP"
 
 #: The longest that a decode may take, in seconds, about eight times the

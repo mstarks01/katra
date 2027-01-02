@@ -500,9 +500,23 @@ class TestTheUpload:
         assert app.model.requests == []
         assert app.client.get("/workspace/files").json() == []
 
+    def test_a_tiff_file_is_refused_with_the_accepted_formats(self, tiers):
+        """The pages send a TIFF file to the service, and the service refuses
+        it, names each format that it reads and stores no file."""
+        assert {".tif", ".tiff"} <= set(IMAGE_EXTENSIONS)
+        app = Images(tiers)
+        tiff = image_body(data=b"II\x2a\x00\x08\x00\x00\x00" + bytes(32))
+        refused = app.client.post(
+            "/workspace/files/images", json=tiff, headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 422
+        assert "PNG, JPEG, WebP, GIF or BMP" in refused.json()["message"]
+        assert app.model.requests == []
+        assert app.client.get("/workspace/files").json() == []
+
     def test_a_file_over_the_limit_never_reaches_the_decoder(self, tiers):
         app = Images(tiers)
-        over = image_body(data=b"II*\x00" + bytes(MAX_IMAGE_BYTES - 3))
+        over = image_body(data=b"BM" + bytes(MAX_IMAGE_BYTES - 1))
         refused = app.client.post(
             "/workspace/files/images", json=over, headers=SAME_ORIGIN
         )
