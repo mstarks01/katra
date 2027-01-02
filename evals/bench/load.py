@@ -42,11 +42,7 @@ from evals.harness.reference import source_limits
 from katra import graph, graph_state
 from katra.binding import NodeBinding
 from katra.frameworks import PACKAGES
-from katra.frameworks.stride.record import (
-    ID_FORMAT,
-    STRIDE_CATEGORIES,
-    ArchivedThreatProposals,
-)
+from katra.frameworks.threat import ID_FORMAT, ArchivedThreatProposals
 from katra.jobs import PipelineCompleted
 from katra.markdown_loader import MarkdownLoader
 from katra.offline import OFFLINE_ENV
@@ -224,7 +220,8 @@ def build_pipeline(replays: Mapping[str, Replay], delay: float) -> graph.Pipelin
         capability_reader=False,
     )
     lanes = {
-        graph_state.Lane("stride", lane).node_name: lane for lane in STRIDE_CATEGORIES
+        graph_state.Lane("stride", lane).node_name: lane
+        for lane in PACKAGES["stride"].lanes
     }
     critic = graph_state.FrameworkNodes("stride").node(graph_state.CRITIC_ROLE)
     for name, node in pipeline.model_agents().items():

@@ -45,7 +45,12 @@ import pytest
 from evals.harness.calibration import IDENTITY_VALIDATION
 from evals.harness.instruments import INSTRUMENTS, PACKAGE_SCORERS
 from evals.harness.paths import REPO_ROOT
-from katra.claims import FRAMEWORK_NAMES, Claim, FrameworkAnalysis
+from katra.claims import (
+    FRAMEWORK_NAMES,
+    Claim,
+    FrameworkAnalysis,
+    FrameworkName,
+)
 from katra.frameworks import (
     PACKAGES,
     SCHEMAS,
@@ -81,7 +86,7 @@ def in_word_pattern(names: Iterable[str]) -> re.Pattern[str]:
 
 #: A string literal naming a framework. Import paths and module names are not
 #: matched — ``katra`` is this distribution's name, not a package
-#: selection, and ``frameworks.stride.record`` is a module.
+#: selection, and ``frameworks.asvs.record`` is a module.
 #:
 #: **The name may sit anywhere inside the string, and in any case.** A pattern
 #: of ``"(?:stride|asvs)"`` — the exact quoted token — matches a framework
@@ -1241,8 +1246,14 @@ DECLARED_LINT_IMPORTS: dict[str, str] = {
 }
 
 
+def _home(name: FrameworkName) -> str:
+    """The package or the module that holds the record of the framework ``name``: its
+    own package, or the module of its kind."""
+    return PACKAGES[name].record.__module__.removesuffix(".record")
+
+
 def _package_imports(source: Path) -> list[str]:
-    """Every ``katra.frameworks.<package>`` module ``source`` imports.
+    """Each module that ``source`` imports from the home of a framework's record.
 
     Parsed rather than grepped. These files argue about frameworks by name in
     almost every docstring — the reasons #276 and #280 happened are written in
@@ -1255,7 +1266,7 @@ def _package_imports(source: Path) -> list[str]:
             for node in ast.walk(tree)
             if isinstance(node, ast.ImportFrom) and node.module
             for name in PACKAGES
-            if node.module.startswith(f"katra.frameworks.{name}")
+            if f"{node.module}.".startswith(f"{_home(name)}.")
         }
     )
 
@@ -1425,12 +1436,12 @@ NEUTRAL_HOOKS: dict[str, str] = {
 }
 
 
-def _package_modules(name: str):
+def _package_modules(name: FrameworkName):
     """Every module of one package, so a definition anywhere is found."""
-    package = importlib.import_module(f"katra.frameworks.{name}")
+    package = importlib.import_module(_home(name))
     yield package
-    for found in pkgutil.iter_modules(package.__path__):
-        yield importlib.import_module(f"katra.frameworks.{name}.{found.name}")
+    for found in pkgutil.iter_modules(getattr(package, "__path__", ())):
+        yield importlib.import_module(f"{_home(name)}.{found.name}")
 
 
 def orphaned_overrides() -> dict[str, list[str]]:
@@ -1450,7 +1461,7 @@ def orphaned_overrides() -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for name in sorted(PACKAGES):
         reached_by = {"record": PACKAGES[name].record, "block": SCHEMAS[name].block}
-        home = f"katra.frameworks.{name}"
+        home = _home(name)
         for hook, attribute in NEUTRAL_HOOKS.items():
             defines = any(
                 hook in vars(obj)

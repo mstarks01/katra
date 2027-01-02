@@ -43,7 +43,8 @@ vote be reused across runs. The cost is that a finding whose action the set
 cannot spell has to be filed under the nearest verb.
 
 **One category per finding.** A finding is filed in exactly one lane, and a
-legal-verb table decides which lanes each verb may be filed in. STRIDE does not
+legal-verb table, `[lanes_of_verb]` of `frameworks/stride/framework.toml`, decides
+which lanes each verb may be filed in. STRIDE does not
 forbid a threat from being two categories at once. A draft filed under a verb
 its lane does not take is **rejected**, never recategorised, so a category error
 costs the finding rather than moving it. That keeps the categorisation

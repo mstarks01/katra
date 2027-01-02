@@ -53,13 +53,13 @@ from typing import Any, Literal, get_args
 
 from typing_extensions import TypeIs
 
-from evals.harness.identity import Matcher
+from evals.harness.identity import Matcher, StrideCategory
 from evals.harness.ledger import Ledger
 from evals.harness.rates import Rate
 from evals.harness.reference import GoldenCase
 from evals.harness.scorer import CaseScore, VoteStatus, candidate_claim, score_case
 from katra.claims import FrameworkAnalysis, RejectionStep, VerdictStatus
-from katra.frameworks.stride.record import DraftThreat, StrideCategory
+from katra.frameworks.threat import DraftThreat
 
 #: The scored outcomes that matched a reference.
 MatchedOutcome = Literal["matched-must-find", "matched-expected"]

@@ -115,7 +115,7 @@ from katra.claim_identity import report_rows
 from katra.deployment import Deployment
 from katra.error_text import clean_error
 from katra.execution import seed_state
-from katra.frameworks.stride.record import Threat
+from katra.frameworks.threat import Threat
 from katra.graph_state import STATE_INPUT_TEXT, STATE_SOURCE_TEXTS
 from katra.grounding import normalize, verify_normalized
 from katra.model_tiers import (

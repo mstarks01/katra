@@ -509,7 +509,7 @@ class RecommendationReadingLike(Protocol):
     """The two fields this module reads off a package's recommendation reading.
 
     Structural rather than an import of STRIDE's
-    :class:`~katra.frameworks.stride.record.RecommendationReading`,
+    :class:`~katra.frameworks.threat.RecommendationReading`,
     because a package declares its own and this module must not name one. What
     it replaces is ``Any``, which typed nothing: ``score`` reads both fields,
     so a package declaring a reading with a verdict and no words would have

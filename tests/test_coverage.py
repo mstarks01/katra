@@ -5,10 +5,11 @@ import pytest
 from katra.candidates import generate_candidates
 from katra.claims import Ground
 from katra.coverage import build_coverage, cited_element_ids, lane_scope
-from katra.frameworks.stride import STRIDE
-from katra.frameworks.stride.record import STRIDE_CATEGORIES
+from katra.frameworks import PACKAGES
 from katra.graph_api import RecordGraph
 from tests.factories import sample_draft, valid_model
+
+STRIDE = PACKAGES["stride"]
 
 
 @pytest.fixture
@@ -29,7 +30,7 @@ def coverage_for(category, rows):
 
 def test_every_lane_gets_a_row_even_with_no_drafts(model, candidates):
     rows = build_coverage({}, candidates, RecordGraph.of_projected(model, None), STRIDE)
-    assert [row.lane for row in rows] == list(STRIDE_CATEGORIES)
+    assert [row.lane for row in rows] == list(STRIDE.lanes)
     assert all(row.drafts == 0 for row in rows)
     assert all(row.elements == len(model.elements()) for row in rows)
 

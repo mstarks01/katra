@@ -53,7 +53,7 @@ from katra.execution import seed_state
 from katra.extraction_gate import gate_extraction
 from katra.file_reads import read_json_object
 from katra.frameworks import PACKAGES
-from katra.frameworks.stride.record import Threat
+from katra.frameworks.threat import Threat
 from katra.graph import diagram_readings
 from katra.graph_state import STATE_DIAGRAM_READINGS
 from katra.report import Report

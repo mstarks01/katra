@@ -94,7 +94,7 @@ def test_a_claim_refuses_a_verb_outside_the_vocabulary():
     """The end of the chain: the shipped model is what actually enforces it."""
     from pydantic import ValidationError
 
-    from katra.frameworks.stride.record import ThreatProposal
+    from katra.frameworks.threat import ThreatProposal
 
     common = {
         "sequence": 1,

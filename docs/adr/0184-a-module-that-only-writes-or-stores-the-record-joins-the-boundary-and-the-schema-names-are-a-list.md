@@ -315,7 +315,7 @@ all, vocabulary included.
 - The list of modules that migrate loses ten modules: the three of section 1,
   the five whose imports from a record module are only vocabulary and schema
   names (`katra.api`, `katra.answer_shares`, `katra.controls`,
-  `katra.frameworks.stride.record` and `katra.question_kinds`),
+  `katra.frameworks.threat` and `katra.question_kinds`),
   `katra.prompts`, whose imports are schema names and whose one attribute
   read is the read of section 3, and the package root `katra`.
 - Three names that a module imports fail the rule of section 2 and are not on

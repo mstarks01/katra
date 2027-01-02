@@ -33,8 +33,7 @@ from katra.fan_in import (
 )
 from katra.frameworks import PACKAGES, agent_writes_key, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal, requirement_of
-from katra.frameworks.stride import STRIDE
-from katra.frameworks.stride.record import MAX_SEQUENCE, DraftThreat
+from katra.frameworks.threat import MAX_SEQUENCE, DraftThreat
 from katra.graph_api import RecordGraph
 from katra.model_size import MAX_ELEMENTS
 from katra.sources import CARRIED_EVIDENCE_KINDS, DEFAULT_DESCRIPTION_LABEL
@@ -46,6 +45,8 @@ from tests.factories import (
     three_hop_model,
     valid_model,
 )
+
+STRIDE = PACKAGES["stride"]
 
 #: The five model-facing shapes STRIDE's own nodes speak in. ``assemble_claims``
 #: needs the ruled record to build; the package itself carries the draft.

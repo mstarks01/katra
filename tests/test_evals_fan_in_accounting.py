@@ -19,7 +19,6 @@ from katra.claims import QuoteCandidate
 from katra.fan_in import fan_in
 from katra.frameworks import PACKAGES, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal
-from katra.frameworks.stride import STRIDE
 from katra.graph_api import RecordGraph
 from katra.report import Report
 from katra.target_batches import joined_proposals
@@ -27,6 +26,8 @@ from tests.factories import sample_proposal, valid_model
 from tests.test_evals_descendants import archive  # noqa: F401  (fixture)
 from tests.test_evals_run_grounds import case  # noqa: F401  (fixture)
 from tests.test_fan_in import CROSSING, LABEL, SOURCES, batches
+
+STRIDE = PACKAGES["stride"]
 
 ASVS = PACKAGES["asvs"]
 

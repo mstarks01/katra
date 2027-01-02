@@ -2,7 +2,7 @@
 
 The counterpart of ``test_skill_lints.py`` for prompt content (tickets 019,
 020): the four agent prompts carry exactly the four fixed H2 headings in
-order, and the six exemplar files match the ``StrideCategory`` literals.
+order, and the six exemplar files match the lanes of STRIDE.
 ``tests/test_exemplar_fan_in.py`` sends every fenced ``json`` block in them
 through the fan-in, which parses each one and resolves its IDs. An exemplar
 that cites an element that does not exist teaches the model to hallucinate
@@ -44,7 +44,7 @@ knowing about.
 import json
 import re
 from itertools import combinations
-from typing import Literal, get_args, get_origin
+from typing import Literal, cast, get_args, get_origin
 
 import pytest
 
@@ -64,10 +64,7 @@ from katra.evidence import (
     UNKNOWN_PREFIX,
 )
 from katra.frameworks import CRITIC_DOC, PACKAGES, schemas_for
-from katra.frameworks.stride.record import (
-    LANES_OF_VERB,
-    STRIDE_CATEGORIES,
-)
+from katra.frameworks.threat import DraftThreat
 from katra.grounding import verify_quote
 from katra.markdown_loader import MarkdownLoader, split_sections
 from katra.prompts import (
@@ -110,6 +107,9 @@ from tests.source_tree import (
     source_files,
 )
 from tests.test_five_class_read import CONFLICTS
+
+STRIDE = PACKAGES["stride"]
+LANES_OF_VERB = cast(type[DraftThreat], STRIDE.record).lanes_of_verb
 
 pytestmark = pytest.mark.lint
 
@@ -959,7 +959,7 @@ CROSS_LANE_VERBS: dict[tuple[str, str], str] = {
     sorted(
         (lane, verb)
         for verb, lanes in LANES_OF_VERB.items()
-        for lane in STRIDE_CATEGORIES
+        for lane in STRIDE.lanes
         if lane not in lanes
     ),
 )
@@ -991,7 +991,7 @@ def misfiled(lane, drafts):
     return [draft.verb for draft in drafts if lane not in LANES_OF_VERB[draft.verb]]
 
 
-@pytest.mark.parametrize("lane", STRIDE_CATEGORIES)
+@pytest.mark.parametrize("lane", STRIDE.lanes)
 def test_an_exemplar_files_no_verb_its_lane_refuses(lane):
     """No reason excuses an exemplar draft that code rejects for its lane."""
     assert misfiled(lane, exemplar_proposals("stride", lane)) == []
@@ -1044,7 +1044,7 @@ def verbs_past_a_lane(rules):
         rule = rules[start:end]
         refused = set(re.findall(r"(?:never|not) `([^`]+)`", rule))
         for verb in LANES_OF_VERB.keys() & backticked(rule) - refused:
-            if set(LANES_OF_VERB[verb]) != set(STRIDE_CATEGORIES):
+            if set(LANES_OF_VERB[verb]) != set(STRIDE.lanes):
                 found.add((opening, verb))
     return found
 

@@ -157,7 +157,7 @@ check = "two_drafts_at_one_place_that_fail_two_controls_are_two_findings"
 prompt = "frameworks/stride/output.md"
 sentence = """A trust zone is context, not a target: a threat that names only
 zones is dropped."""
-modules = ["src/katra/fan_in.py", "src/katra/frameworks/stride/record.py"]
+modules = ["src/katra/fan_in.py", "src/katra/frameworks/threat.py"]
 check = "a_threat_that_names_only_zones_is_dropped"
 
 [[outcome]]
@@ -216,6 +216,7 @@ does not carry is refused, and your whole answer is refused with it."""
 modules = [
     "src/katra/critic_round.py",
     "src/katra/frameworks/{package}/record.py",
+    "src/katra/frameworks/threat.py",
 ]
 check = "a_field_the_ruling_does_not_carry_refuses_the_whole_answer"
 
@@ -234,7 +235,7 @@ check = "a_ruling_whose_fields_do_not_fit_comes_back_to_the_critic"
 prompt = "frameworks/stride/critic.md"
 sentence = """A threat that reads needs-info is low whatever you rate it,
 because the service sets that rating."""
-modules = ["src/katra/critic.py", "src/katra/frameworks/stride/record.py"]
+modules = ["src/katra/critic.py", "src/katra/frameworks/threat.py"]
 check = "a_needs_info_threat_reads_low"
 
 [[outcome]]
@@ -248,7 +249,7 @@ check = "a_documentation_or_open_fact_question_is_settled_by_prose"
 prompt = "frameworks/stride/output.md"
 sentence = """The service writes `on-path` for `intercept` and `alter-in-transit`,
 whatever you write."""
-modules = ["src/katra/frameworks/stride/record.py"]
+modules = ["src/katra/frameworks/threat.py"]
 check = "a_verb_that_fixes_a_position_takes_it"
 
 # --- Modules with no pinned sentence yet ---------------------------------------
@@ -308,6 +309,15 @@ prompts = [
     "frameworks/{package}/lanes/*/skill.md",
 ]
 reason = "a package's record and bands decide what its own text states"
+
+[[reader]]
+module = "src/katra/frameworks/threat.py"
+prompts = [
+    "frameworks/stride/severity_rubric.md",
+    "frameworks/stride/lane_closing.md",
+    "frameworks/stride/lanes/*/skill.md",
+]
+reason = "the record and the bands of each framework of the kind threat"
 
 [[reader]]
 module = "frameworks/{package}/framework.toml"

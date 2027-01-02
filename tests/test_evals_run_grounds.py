@@ -32,13 +32,15 @@ from evals.harness.run import _run_mode
 from katra.critic import CriticOutputError
 from katra.deployment import Deployment
 from katra.fan_in import DraftJoinError
-from katra.frameworks.stride.record import STRIDE_CATEGORIES
+from katra.frameworks import PACKAGES
 from katra.graph import ENTRY_PREPARE, tier_node_by_graph_node
 from katra.graph_state import STATE_INPUT_TEXT, Lane
 from katra.retry import RefusedCompletionError
 from katra.sampling import load_sampling
 from tests.factories import DEFAULT_FRAMEWORKS, EVAL_MODEL, TEST_TIER_ENV, ScriptedLlm
 from tests.test_evals_modes import lane_of, reaching_refs, scripted_ruling
+
+STRIDE = PACKAGES["stride"]
 
 TIER_NODE_BY_GRAPH_NODE = tier_node_by_graph_node(DEFAULT_FRAMEWORKS)
 
@@ -236,13 +238,9 @@ def sweep(
 def _reply_for(case, graph_node: str) -> str:
     if graph_node == "critic_stride":
         return json.dumps(
-            {
-                "claims": [
-                    scripted_ruling(case, category) for category in STRIDE_CATEGORIES
-                ]
-            }
+            {"claims": [scripted_ruling(case, category) for category in STRIDE.lanes]}
         )
-    for category in STRIDE_CATEGORIES:
+    for category in STRIDE.lanes:
         if graph_node == Lane("stride", category).node_name:
             return json.dumps(
                 {"claims": [proposal(case, category, sound_evidence(case, category))]}
@@ -261,7 +259,7 @@ def _critic_first(case, graph_node: str, first: dict[str, Any] | None) -> list[s
         return []
     rulings = [
         scripted_ruling(case, category)
-        for category in STRIDE_CATEGORIES
+        for category in STRIDE.lanes
         if category != "spoofing"
     ]
     return [json.dumps({"claims": rulings})]
@@ -270,14 +268,14 @@ def _critic_first(case, graph_node: str, first: dict[str, Any] | None) -> list[s
 def _lane_replies(case, graph_node: str) -> dict[str, str]:
     """The clean per-lane emissions, for the adapter every lane agent shares."""
     if graph_node not in {
-        Lane("stride", category).node_name for category in STRIDE_CATEGORIES
+        Lane("stride", category).node_name for category in STRIDE.lanes
     }:
         return {}
     return {
         category: json.dumps(
             {"claims": [proposal(case, category, sound_evidence(case, category))]}
         )
-        for category in STRIDE_CATEGORIES
+        for category in STRIDE.lanes
     }
 
 
@@ -286,7 +284,7 @@ def _queued_for(
 ) -> dict[str, list[str]]:
     """The spoofing agent's first emission, when the test wants it broken."""
     if first is None or graph_node not in {
-        Lane("stride", category).node_name for category in STRIDE_CATEGORIES
+        Lane("stride", category).node_name for category in STRIDE.lanes
     }:
         return {}
     return {"spoofing": [json.dumps({"claims": [proposal(case, "spoofing", first)]})]}
@@ -300,7 +298,7 @@ def test_a_clean_sweep_measures_every_case(monkeypatch, case):
         "02-iot-fleet-telemetry",
     ]
     assert run.grounds_failures == []
-    assert all(entry.ground_count == len(STRIDE_CATEGORIES) for entry in run.grounds)
+    assert all(entry.ground_count == len(STRIDE.lanes) for entry in run.grounds)
 
 
 def test_the_measurement_rides_in_the_case_payload(monkeypatch, case):
@@ -320,7 +318,7 @@ def test_the_measurement_rides_in_the_case_payload(monkeypatch, case):
     # quote is among them.
     counts = stride["counts"]
     assert counts["quote"] == 0
-    assert counts["grounds"] == len(STRIDE_CATEGORIES)
+    assert counts["grounds"] == len(STRIDE.lanes)
     assert stride["metrics"]["grounds_per_threat"] == 1.0
 
 
@@ -339,7 +337,7 @@ def test_a_claim_that_lost_every_ground_is_dropped_and_the_case_still_measures(
     ]
     first, second = run.grounds
     assert [mark.claim_id for mark in first.dropped] == ["S-01"]
-    assert first.threat_count == len(STRIDE_CATEGORIES) - 1
+    assert first.threat_count == len(STRIDE.lanes) - 1
     assert second.dropped == ()
     assert run.payloads[0]["grounds"][0]["counts"]["dropped_claims"] == 1
 
@@ -348,11 +346,11 @@ def test_the_sweep_collects_every_case_s_coverage_rows(monkeypatch, case):
     """One case's rows are unreadable; the sweep is where they become a rate."""
     run = sweep(monkeypatch, case, None)
 
-    assert len(run.coverage) == 2 * len(STRIDE_CATEGORIES)
+    assert len(run.coverage) == 2 * len(STRIDE.lanes)
     assert {framework for framework, _ in run.coverage} == {"stride"}
     lanes = aggregate_coverage(run.coverage, run.frameworks)
     assert all(lane.cases == 2 for lane in lanes)
-    assert coverage_totals(lanes)["drafts"] == 2 * len(STRIDE_CATEGORIES)
+    assert coverage_totals(lanes)["drafts"] == 2 * len(STRIDE.lanes)
 
 
 def test_a_dead_case_is_counted_and_the_sweep_continues(monkeypatch, case):
@@ -409,7 +407,7 @@ def test_a_failed_case_contributes_no_coverage(monkeypatch, case):
     """No report, no accounting — a lane cannot be credited for a dead case."""
     run = sweep(monkeypatch, case, DEAD)
 
-    assert len(run.coverage) == len(STRIDE_CATEGORIES)
+    assert len(run.coverage) == len(STRIDE.lanes)
 
 
 def test_the_sweep_folds_latency_over_every_node_it_ran(monkeypatch, case):
@@ -524,7 +522,7 @@ def test_a_critic_that_fails_its_gate_is_captured_and_the_sweep_continues(
         {
             "claims": [
                 scripted_ruling(case, category)
-                for category in STRIDE_CATEGORIES
+                for category in STRIDE.lanes
                 if category != "spoofing"
             ]
         }

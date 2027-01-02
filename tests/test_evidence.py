@@ -46,12 +46,8 @@ from katra.evidence import (
     resolve_proposals,
     unknown_evidence_ref,
 )
-from katra.frameworks.stride import STRIDE
-from katra.frameworks.stride.record import (
-    DraftThreat,
-    ThreatProposal,
-    ThreatProposals,
-)
+from katra.frameworks import PACKAGES
+from katra.frameworks.threat import DraftThreat, ThreatProposal, ThreatProposals
 from katra.graph_api import RecordGraph, graph_text
 from katra.system_model import (
     UNKNOWN,
@@ -67,6 +63,8 @@ from tests.factories import (
     sample_report,
     valid_model,
 )
+
+STRIDE = PACKAGES["stride"]
 
 ENCRYPTION_REF = "unknown:store:orders-db:encryption_at_rest"
 LOGIN_CROSSING_REF = "crossing:flow:entity:customer>process:web-app>login"

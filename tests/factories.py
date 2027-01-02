@@ -7,7 +7,7 @@ one cross-boundary flow and one intra-zone flow, one recorded assumption.
 The claim-shaped factories here are **STRIDE's**, because STRIDE is the package
 this repository carries and a fixture has to build something concrete. What they
 are built *into* is neutral: :func:`sample_analysis` fills one
-:class:`~katra.frameworks.stride.record.StrideAnalysis` block and
+:class:`~katra.frameworks.threat.ThreatAnalysis` block and
 :func:`sample_report` wraps it in the envelope beside the job's own selection,
 so a test that means to talk about the envelope can hold a second block without
 going through here.
@@ -44,7 +44,7 @@ from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 from urllib.parse import quote
 
 import httpx
@@ -92,6 +92,7 @@ from katra.execution import AnswerFailureKind, GraphFailed, ModelAnswerFailed
 from katra.fact_answers import FactAnswer
 from katra.frameworks import (
     PACKAGES,
+    SCHEMAS,
     FrameworkName,
     FrameworkPackage,
     option_fields,
@@ -103,11 +104,10 @@ from katra.frameworks.asvs.record import (
     RequirementProposal,
     RequirementRulingProposal,
 )
-from katra.frameworks.stride.record import (
-    LANES_OF_VERB,
+from katra.frameworks.threat import (
     DraftThreat,
-    StrideAnalysis,
     Threat,
+    ThreatAnalysis,
     ThreatProposal,
     ThreatRuling,
 )
@@ -198,6 +198,12 @@ from katra.vendors import (
     vendor_for,
 )
 from webapp.joined_reports import JoinedReports
+
+STRIDE = PACKAGES["stride"]
+#: The classes that the folder of STRIDE gives: a draft, a ruled threat, a block.
+STRIDE_DRAFT = cast(type[DraftThreat], STRIDE.record)
+STRIDE_THREAT = cast(type[Threat], SCHEMAS["stride"].ruled_record)
+STRIDE_BLOCK = cast(type[ThreatAnalysis], SCHEMAS["stride"].block)
 
 #: The checkout root, for this module and ``tests/image_checks.py``. The image
 #: check runs in an image that holds no ``evals`` package, so neither module can
@@ -1292,7 +1298,7 @@ def sample_draft(
     # :func:`sample_proposal` gives: naming the ruling's fields here is a second
     # reader of what a ruling adds.
     ruled = threat.model_dump()
-    return DraftThreat.model_validate(
+    return STRIDE_DRAFT.model_validate(
         {
             name: value
             for name, value in ruled.items()
@@ -1412,7 +1418,9 @@ def sample_threat(
             "use-credential"
             if category == "spoofing"
             else next(
-                verb for verb, lanes in LANES_OF_VERB.items() if category in lanes
+                verb
+                for verb, lanes in STRIDE_DRAFT.lanes_of_verb.items()
+                if category in lanes
             )
         ),
         # A stolen cookie replayed from the attacker's own machine.
@@ -1442,7 +1450,7 @@ def sample_threat(
         "verdict": Verdict(status="confirmed"),
     }
     fields.update(overrides)
-    return Threat(**fields)
+    return STRIDE_THREAT(**fields)
 
 
 def asking_threat(*refs: UnknownRef) -> Threat:
@@ -1460,7 +1468,7 @@ def sample_analysis(
     threats: list[Threat] | None = None,
     rejected_threats: list[Threat] | None = None,
     **marks: Any,
-) -> StrideAnalysis:
+) -> ThreatAnalysis:
     """One STRIDE analysis block over valid_model(), summary already computed.
 
     ``marks`` passes this block's own mark lists straight through, so a test
@@ -1473,13 +1481,13 @@ def sample_analysis(
         threats = [sample_threat()]
     if rejected_threats is None:
         rejected_threats = []
-    return StrideAnalysis(
+    return STRIDE_BLOCK(
         framework="stride",
         framework_version=PACKAGES["stride"].version,
         disclaimer=STRIDE_DISCLAIMER,
-        claims=threats,
-        rejected_claims=rejected_threats,
-        summary=StrideAnalysis.summarize(threats, rejected_threats),
+        claims=[*threats],
+        rejected_claims=[*rejected_threats],
+        summary=STRIDE_BLOCK.summarize(threats, rejected_threats),
         **marks,
     )
 

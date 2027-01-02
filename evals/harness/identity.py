@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol, Self
+from typing import TYPE_CHECKING, Literal, Protocol, Self
 
 from evals.harness.verbs import same_action
 from katra.claim_identity import (
@@ -43,9 +43,16 @@ from katra.claim_identity import (
     endpoint_targets,
     sibling_flows,
 )
-from katra.frameworks.stride.record import StrideCategory
+from katra.frameworks import PACKAGES
 from katra.graph_api import SystemGraph, graph_flows
 from katra.system_model import is_zone
+
+# A category of STRIDE, which is a lane of its folder. Pydantic refuses each other
+# value of a field. mypy reads a plain text, because the folder holds the set.
+if TYPE_CHECKING:
+    StrideCategory = str
+else:
+    StrideCategory = Literal.__getitem__(PACKAGES["stride"].lanes)
 
 
 class CaseFlows(Mapping[str, tuple[str, str]]):

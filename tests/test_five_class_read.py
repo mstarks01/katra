@@ -27,7 +27,7 @@ from katra.frameworks import (
     PACKAGES,
     SEVERITY_RUBRIC_DOC,
 )
-from tests.source_tree import MODEL_TEXT, matching, prompt_files
+from tests.source_tree import MODEL_TEXT, matching, module_file, prompt_files
 from tests.test_workflow_lints import _filter_paths
 
 pytestmark = pytest.mark.lint
@@ -526,12 +526,13 @@ def test_a_data_file_of_a_package_asks_for_the_texts_the_package_declares(name, 
 
 @pytest.mark.parametrize("name", sorted(PACKAGES))
 def test_a_package_module_asks_for_the_texts_the_package_declares(name):
-    """The package rows against the registry: a change under a package's own
-    module directory asks for each text that package declares, and for no text
-    of any other package."""
-    asked = check.prompts_to_read(
-        [f"src/katra/frameworks/{name}/record.py"], READERS, REPO_ROOT
-    )
+    """The package rows against the registry: a change of the module that holds the
+    record of a package asks for each text that package declares, and for no text
+    of a package with another record."""
+    source = module_file(PACKAGES[name].record.__module__, REPO_ROOT / "src")
+    assert source is not None
+    changed = source.relative_to(REPO_ROOT).as_posix()
+    asked = check.prompts_to_read([changed], READERS, REPO_ROOT)
     own = {prompt for prompt in asked if prompt.startswith("frameworks/")}
 
     assert own == _package_texts(name)

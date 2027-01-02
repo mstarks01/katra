@@ -38,10 +38,7 @@ from katra.diagrams import read_diagram
 from katra.evidence import evidence_catalog
 from katra.extraction_gate import parse_extraction
 from katra.fan_in import DraftJoinError
-from katra.frameworks import package_for
-from katra.frameworks.stride.record import (
-    STRIDE_CATEGORIES,
-)
+from katra.frameworks import PACKAGES, package_for
 from katra.graph import (
     ENTRY_ASSERT_ONLY,
     ENTRY_EXTRACT,
@@ -85,6 +82,8 @@ from tests.factories import (
     valid_model,
     write_text,
 )
+
+STRIDE = PACKAGES["stride"]
 
 CASE_DIR = CORPUS_DIR / "01-payments-checkout"
 
@@ -262,12 +261,12 @@ def build(case, entry, models: dict[str, ScriptedLlm]) -> Pipeline:
 def _lane_replies(case, graph_node: str) -> dict[str, str]:
     """Per-lane emissions, for the one adapter every lane agent shares."""
     if graph_node not in {
-        Lane("stride", category).node_name for category in STRIDE_CATEGORIES
+        Lane("stride", category).node_name for category in STRIDE.lanes
     }:
         return {}
     return {
         category: json.dumps({"claims": [scripted_proposal(case, category)]})
-        for category in STRIDE_CATEGORIES
+        for category in STRIDE.lanes
     }
 
 
@@ -322,13 +321,9 @@ def _reply_for(case, graph_node: str) -> str:
         return emitted(case.model)
     if graph_node == "critic_stride":
         return json.dumps(
-            {
-                "claims": [
-                    scripted_ruling(case, category) for category in STRIDE_CATEGORIES
-                ]
-            }
+            {"claims": [scripted_ruling(case, category) for category in STRIDE.lanes]}
         )
-    for category in STRIDE_CATEGORIES:
+    for category in STRIDE.lanes:
         if graph_node == Lane("stride", category).node_name:
             return json.dumps({"claims": [scripted_proposal(case, category)]})
     return '{"claims": []}'
@@ -354,7 +349,7 @@ def test_analysis_mode_output_passes_the_tier_1_gates(case):
     report = asyncio.run(modes.run_analysis(case, pipeline)).report
 
     assert report_issues(report) == []
-    assert len(report.analyses[0].claims) == len(STRIDE_CATEGORIES)
+    assert len(report.analyses[0].claims) == len(STRIDE.lanes)
 
 
 def test_an_eval_report_carries_every_field_production_stamps(case):
@@ -412,7 +407,7 @@ def test_an_eval_report_carries_every_field_production_stamps(case):
     # built without it, and the envelope says so with ``None``.
     assert run.report.assertions is None
     block = run.report.analyses[0]
-    assert len(block.coverage) == len(STRIDE_CATEGORIES)
+    assert len(block.coverage) == len(STRIDE.lanes)
     assert run.report.shared_element_names == [
         SharedElementName(name_slug=slug, element_ids=ids)
         for slug, ids in run.report.system_model.shared_names().items()
@@ -433,7 +428,7 @@ def test_analysis_mode_scores_against_the_reference_set(case):
 
     score = score_case(case, claims, matcher, Ledger())
 
-    assert len(score.matched) == len(STRIDE_CATEGORIES)
+    assert len(score.matched) == len(STRIDE.lanes)
     assert score.element_agreement == 1.0
     assert score.severity_exact_rate == 1.0
 
@@ -445,7 +440,7 @@ def test_analysis_mode_surfaces_the_pre_critic_drafts(case):
 
     run = asyncio.run(modes.run_analysis(case, pipeline))
 
-    assert len(run.merged_drafts) == len(STRIDE_CATEGORIES)
+    assert len(run.merged_drafts) == len(STRIDE.lanes)
     assert {draft.id for draft in run.merged_drafts} == {
         claim.id for claim in run.report.analyses[0].claims
     }
@@ -458,7 +453,7 @@ def test_end_to_end_mode_surfaces_the_pre_critic_drafts(case):
 
     run = asyncio.run(modes.run_end_to_end(case, pipeline))
 
-    assert len(run.merged_drafts) == len(STRIDE_CATEGORIES)
+    assert len(run.merged_drafts) == len(STRIDE.lanes)
 
 
 class TestTheAssertionMode:
@@ -1656,7 +1651,7 @@ def test_a_node_that_raises_mid_graph_still_hands_the_sweep_what_ran(case, monke
         asyncio.run(modes.run_analysis(case, pipeline))
 
     ran = {run.node: run for run in raised.value.node_runs}
-    lanes = {Lane("stride", category).node_name for category in STRIDE_CATEGORIES}
+    lanes = {Lane("stride", category).node_name for category in STRIDE.lanes}
     assert "prepare" in ran, "the nodes before the fault are what the provider billed"
     # ADK tags its error event with the failed node's path, so a lane that
     # raised rides out too, with nothing metered on it: the floor the type

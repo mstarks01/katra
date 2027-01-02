@@ -39,7 +39,7 @@ from katra.execution import (
     seed_state,
 )
 from katra.frameworks import PACKAGES
-from katra.frameworks.stride.record import STRIDE_CATEGORIES, DraftThreat
+from katra.frameworks.threat import DraftThreat
 from katra.owner_slots import OwnerSlots
 from katra.report import InputRef, Job, Report
 from katra.sampling import (
@@ -74,6 +74,8 @@ from tests.factories import (
     served_route,
     valid_model,
 )
+
+STRIDE = PACKAGES["stride"]
 
 # This install's one package's own nodes: every per-framework role carries its
 # framework, since two packages may declare a lane of the same name.
@@ -526,7 +528,7 @@ class TestARefusedFramework:
         assert block.framework == "stride"
         assert block.claims == []
         assert block.summary.claim_count == 0
-        assert [entry.unit for entry in block.scope] == list(STRIDE_CATEGORIES)
+        assert [entry.unit for entry in block.scope] == list(STRIDE.lanes)
         assert all(entry.reason for entry in block.scope)
 
     def test_a_satisfied_precondition_still_runs_the_whole_subgraph(self, monkeypatch):
@@ -1063,7 +1065,7 @@ class TestTheRunCompletesItself:
     def test_the_proposals_are_each_lane_as_its_node_dumped_them(self, graph_run):
         proposals = graph_run.proposals_of("stride")
 
-        assert set(proposals) == set(STRIDE_CATEGORIES)
+        assert set(proposals) == set(STRIDE.lanes)
         assert [claim["sequence"] for claim in proposals["spoofing"]["claims"]] == [1]
         assert proposals["tampering"]["claims"] == []
 

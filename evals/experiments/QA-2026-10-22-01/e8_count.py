@@ -10,7 +10,7 @@ from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.ledger import Ledger
 from evals.harness.reference import flows_by_case, load_corpus
 from evals.harness.scorer import score_case
-from katra.frameworks.stride.record import Threat
+from katra.frameworks.threat import Threat
 from katra.report import Report
 from katra.system_model import ModelIndex
 

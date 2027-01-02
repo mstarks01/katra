@@ -89,6 +89,7 @@ from evals.harness.identity import (
     DirectionState,
     IdentityError,
     Matcher,
+    StrideCategory,
     direction_state,
     endpoint_subset,
     flow_directions,
@@ -98,8 +99,7 @@ from evals.harness.rates import ratio, rounded_figure
 from evals.harness.reference import GoldenCase
 from evals.harness.verbs import UNSEPARATED, same_action
 from katra.file_reads import read_json
-from katra.frameworks import FrameworkName
-from katra.frameworks.stride.record import STRIDE_CATEGORIES, StrideCategory
+from katra.frameworks import PACKAGES, FrameworkName
 from katra.parsing import strings
 from katra.sources import text_digest
 
@@ -346,7 +346,7 @@ def load_pairs(path: Path | str = DEFAULT_PAIRS_PATH) -> tuple[LabelledPair, ...
             )
         if len(set(pair.annotations)) != len(pair.annotations):
             raise CalibrationError(f"{path}: pair {index} repeats an annotation")
-        if pair.category not in STRIDE_CATEGORIES:
+        if pair.category not in PACKAGES["stride"].lanes:
             raise CalibrationError(
                 f"{path}: pair {index} has category {pair.category!r}"
             )

@@ -106,7 +106,7 @@ from evals.harness.triggers import archived_lead_rules
 from evals.harness.verbs import same_action
 from katra.candidates import CandidateSet
 from katra.claims import ASSERTION_GROUNDS, FrameworkAnalysis, dropped_title
-from katra.frameworks.stride.record import DraftThreat
+from katra.frameworks.threat import DraftThreat
 from katra.parsing import strings
 
 #: The causes a miss is charged to, in the order of the stages that decide

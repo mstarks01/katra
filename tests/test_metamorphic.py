@@ -28,7 +28,6 @@ from katra.coverage import build_coverage, unknown_controls
 from katra.evidence import evidence_catalog
 from katra.fan_in import join_drafts
 from katra.frameworks import PACKAGES
-from katra.frameworks.stride import STRIDE
 from katra.graph import unfence
 from katra.graph_api import RecordGraph
 from katra.grounding import normalize
@@ -38,6 +37,8 @@ from katra.system_model import ELEMENT_GROUPS, SystemModel
 from katra.validation import parse_and_validate
 from tests.factories import sample_draft, valid_model
 from tests.test_structural_readers import sound_report
+
+STRIDE = PACKAGES["stride"]
 
 SEEDS = list(range(20))
 

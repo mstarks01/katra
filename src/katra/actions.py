@@ -34,7 +34,7 @@ from typing import Literal, get_args
 
 #: Every action a claim may name. A ``Literal`` rather than a runtime set so a
 #: package can use it as a field type and let the schema refuse an unknown verb
-#: before any code runs — the same shape ``StrideCategory`` already has.
+#: before any code runs — the same shape ``AttackerPosition`` already has.
 ActionVerb = Literal[
     # What did the attacker learn, and from where?
     "read",

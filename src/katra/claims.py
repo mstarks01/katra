@@ -5,7 +5,7 @@ Model**. It holds an ID, the ``(framework, version)`` pair that names what the
 conclusion is of, a title and description, the elements it affects, and the
 **Grounds** that justify it. It carries no judgement. A severity, a mitigation
 and a ruling all belong to the framework that makes them, and STRIDE's live on
-:class:`~katra.frameworks.stride.record.Threat`.
+:class:`~katra.frameworks.threat.Threat`.
 
 Around the claim sit the shapes a lane agent and a critic emit
 (:class:`Proposal`, :class:`ProposalBatch`, :class:`Ruling`,
@@ -1084,7 +1084,7 @@ class Claim(BaseModel):
 
     It carries **no judgement**. A severity, a mitigation and a ruling all
     belong to the framework that makes them: STRIDE's live on
-    :class:`~katra.frameworks.stride.record.DraftThreat`, and a
+    :class:`~katra.frameworks.threat.DraftThreat`, and a
     framework that grades nothing declares none of them.
 
     ``(framework, framework_version)`` is one pair and both halves are required.
@@ -1144,7 +1144,7 @@ class Claim(BaseModel):
 
         STRIDE's is the only one today: a threat offering no countermeasure and
         no reason for offering none. ``mitigations`` is
-        :class:`~katra.frameworks.stride.record.DraftThreat`'s, and a
+        :class:`~katra.frameworks.threat.DraftThreat`'s, and a
         framework that recommends nothing has no such mark to carry — which is
         also why ``missing_mitigations`` sits on STRIDE's block rather than on
         :class:`FrameworkAnalysis`.
@@ -1898,7 +1898,7 @@ class Ruling(BaseModel):
     verdict states, the rules binding the fields to the status, and the review
     seam that checks them are the service's. A package adds its own judgement
     fields on top — STRIDE's ``confidence`` and its severity override are on
-    :class:`~katra.frameworks.stride.record.ThreatRuling`.
+    :class:`~katra.frameworks.threat.ThreatRuling`.
 
     WHY THE CRITIC DOES NOT RE-EMIT THE DRAFT. The service holds the drafts —
     they are the same bytes it put in the critic's prompt — so a transcription
@@ -2144,7 +2144,7 @@ class UnresolvedMention(BaseModel):
     mistyped ID in prose trades a whole report for a typo. The mark rides
     beside the threats exactly as an unverified quote does, and the same
     argument applies to why it is service-owned rather than a field on
-    :class:`~katra.frameworks.stride.record.DraftThreat` — an agent must not be able to report on its own
+    :class:`~katra.frameworks.threat.DraftThreat` — an agent must not be able to report on its own
     accuracy.
 
     The most valuable thing it catches is not a typo. The analyze prompt is
@@ -2195,7 +2195,7 @@ class UnresolvedEvidence(BaseModel):
     report for a citation error, which is the trade
     :class:`UnresolvedMention` already refused to make.
 
-    Service-owned rather than a field on :class:`~katra.frameworks.stride.record.DraftThreat`, for the reason
+    Service-owned rather than a field on :class:`~katra.frameworks.threat.DraftThreat`, for the reason
     every mark here is: an agent must not report on its own accuracy.
     """  # noqa: W505
 

@@ -50,7 +50,7 @@ here and to each Baseline's `.reports/` directory.
 | a System Model file, or a report's `system_model` | `evals.harness.bundle.stored_model`, which reads the schema only, or `evals.harness.reference.load_model_file`, which also runs the validity gate |
 | a corpus case's `model.json` | `evals.harness.reference.load_case`, which runs the validity gate |
 | `<case>.drafts.json` | `evals.harness.bundle.runs_from_reports` |
-| one lane batch of `<case>.proposals.json` | the table `evals.harness.fan_in_accounting.ARCHIVED_BATCHES`: `katra.frameworks.stride.record.ArchivedThreatProposals` for STRIDE, `katra.frameworks.asvs.record.RequirementProposals` for ASVS |
+| one lane batch of `<case>.proposals.json` | the table `evals.harness.fan_in_accounting.ARCHIVED_BATCHES`: `katra.frameworks.threat.ArchivedThreatProposals` for STRIDE, `katra.frameworks.asvs.record.RequirementProposals` for ASVS |
 | `<case>.extraction.json` | `evals.harness.bundle.extractions_from_reports` |
 | `<case>.assertions.json` | `evals.harness.bundle.assertions_from_reports`, or `evals.harness.bundle.heads_from_reports` for a head-only sweep |
 
@@ -58,7 +58,7 @@ here and to each Baseline's `.reports/` directory.
   move the quote fields of an element (`source_excerpt`, `source_label`,
   `source_speaker`) into `citations`. `katra.system_model.SystemModel` refuses
   these fields.
-- `katra.frameworks.stride.record.ArchivedThreatProposals` reads a claim with
+- `katra.frameworks.threat.ArchivedThreatProposals` reads a claim with
   no `attacker_position` as `None`.
 - A stored lane batch holds an `invalid` list. Each batch type of
   `evals.harness.fan_in_accounting.ARCHIVED_BATCHES` reads it from the parsed

@@ -25,13 +25,14 @@ from katra.claims import (
 )
 from katra.fan_in import DraftJoinError, fan_in
 from katra.frameworks import PACKAGES
-from katra.frameworks.stride import STRIDE
-from katra.frameworks.stride.record import DraftThreat
+from katra.frameworks.threat import DraftThreat
 from katra.graph_api import RecordGraph
 from tests.eval_factories import draft_threat
-from tests.factories import sample_proposal, valid_model
+from tests.factories import STRIDE_DRAFT, sample_proposal, valid_model
 from tests.test_fan_in import LABEL as DESCRIPTION_LABEL
 from tests.test_fan_in import batches
+
+STRIDE = PACKAGES["stride"]
 
 LABEL = "design-doc"
 
@@ -273,7 +274,7 @@ class TestClassifyFailure:
         timeout.
         """
         with pytest.raises(ValidationError) as excinfo:
-            DraftThreat.model_validate(
+            STRIDE_DRAFT.model_validate(
                 draft_payload(
                     grounds=[
                         {
@@ -316,7 +317,7 @@ class TestClassifyFailure:
         """The other half of ``_check_shape``: a branch that carries none of
         what it requires."""
         with pytest.raises(ValidationError) as excinfo:
-            DraftThreat.model_validate(draft_payload(grounds=[{"kind": "quote"}]))
+            STRIDE_DRAFT.model_validate(draft_payload(grounds=[{"kind": "quote"}]))
 
         with pytest.raises(GroundMisShape):
             classify_failure("case-a", excinfo.value)
@@ -326,7 +327,7 @@ class TestClassifyFailure:
         named no evidence. Its error sits on ``grounds`` itself rather than on
         an entry, so it scores as a case failure instead of a build defect."""
         with pytest.raises(ValidationError) as excinfo:
-            DraftThreat.model_validate(draft_payload(grounds=[]))
+            STRIDE_DRAFT.model_validate(draft_payload(grounds=[]))
 
         assert classify_failure("case-a", excinfo.value).kind == "other"
 

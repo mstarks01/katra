@@ -18,7 +18,6 @@ from jsonschema import Draft202012Validator  # type: ignore[import-untyped]
 from katra.claims import REFERENCE_SHAPES, ProposedVerdict, UnknownRef, Verdict
 from katra.critic import review_issues
 from katra.frameworks import SCHEMAS
-from katra.frameworks.stride.record import ThreatRulings
 from katra.graph_api import RecordGraph
 from katra.provider import sent_schema
 from katra.question_kinds import QUESTION_KINDS
@@ -165,7 +164,7 @@ def test_a_stored_reference_of_any_shape_still_loads(ref):
     verdict = Verdict.model_validate(
         {"status": "needs-info", "reason": "open", "related_unknowns": [ref]}
     )
-    rulings = ThreatRulings.model_validate(
+    rulings = SCHEMAS["stride"].rulings.model_validate(
         {
             "claims": [
                 sample_ruling(

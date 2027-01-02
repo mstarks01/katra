@@ -24,7 +24,10 @@ import pytest
 from evals.harness.paths import REPO_ROOT
 from katra.actions import ACTION_VERBS
 from katra.frameworks import PACKAGES, package_for
-from katra.frameworks.stride.record import LANES_OF_VERB
+from tests.factories import STRIDE_DRAFT
+
+STRIDE = PACKAGES["stride"]
+LANES_OF_VERB = STRIDE_DRAFT.lanes_of_verb
 
 PROFILE = REPO_ROOT / "docs" / "STRIDE-Profile.md"
 

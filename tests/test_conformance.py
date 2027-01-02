@@ -52,7 +52,8 @@ from katra.conformance import (
     profile,
     reference_matrix,
 )
-from katra.frameworks.stride.record import ThreatProposals, ThreatRulings
+from katra.frameworks import SCHEMAS
+from katra.frameworks.threat import ThreatProposals
 from katra.graph import ENTRY_EXTRACT, Pipeline, build_pipeline
 from katra.markdown_loader import MarkdownLoader
 from katra.model_gate import ModelGateError
@@ -629,7 +630,7 @@ class TestSchemasAreProviderIndependent:
         model class alone, so calling it twice is identical by construction and
         there is no seam a provider could reach.
         """
-        for schema_source in (SystemModel, ThreatProposals, ThreatRulings):
+        for schema_source in (SystemModel, ThreatProposals, SCHEMAS["stride"].rulings):
             assert schema_source.model_json_schema() == (
                 schema_source.model_json_schema()
             )

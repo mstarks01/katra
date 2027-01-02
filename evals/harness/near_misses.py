@@ -47,7 +47,7 @@ from evals.harness.scorer import CaseScore, VoteStatus
 from evals.harness.verbs import same_action
 from katra.file_reads import read_text
 from katra.file_writes import replace_file
-from katra.frameworks.stride.record import DraftThreat
+from katra.frameworks.threat import DraftThreat
 
 #: What the reader fills in, and the answers the recorder accepts.
 NearMissVerdict = Literal[RulingVerdict, "unsure"]

@@ -18,7 +18,7 @@ from typing import Any
 from evals.harness import ledger
 from evals.harness.artifact import ARTIFACT_VERSION, EvalArtifact, load_artifact
 from evals.harness.bundle import case_file, reports_dir, write_reports
-from evals.harness.identity import ClaimPair, ClaimRuling
+from evals.harness.identity import ClaimPair, ClaimRuling, StrideCategory
 from evals.harness.ledger import Vote
 from evals.harness.node_call import NodeRoute
 from evals.harness.paths import CORPUS_DIR
@@ -35,17 +35,17 @@ from katra.claims import (
     Verdict,
 )
 from katra.frameworks import PACKAGES
-from katra.frameworks.stride.record import (
-    AttackerPosition,
-    DraftThreat,
-    StrideCategory,
-    Threat,
-)
+from katra.frameworks.threat import AttackerPosition, DraftThreat, Threat
 from katra.identity import IDENTITY_VERSION, build_identity
 from katra.model_tiers import TierSelection
 from katra.sampling import TierSampling
 from katra.vendors import vendor_for_route
-from tests.factories import SAMPLE_INSTRUCTIONS, sample_fingerprint
+from tests.factories import (
+    SAMPLE_INSTRUCTIONS,
+    STRIDE_DRAFT,
+    STRIDE_THREAT,
+    sample_fingerprint,
+)
 
 #: The commit and the corpus digest a synthetic sweep names. Neither is real,
 #: which is why no test here may reach the repository with them.
@@ -318,7 +318,7 @@ def draft_threat(
     The eval-side reference set carries no grounds at all — a hand-authored
     one would be graded by nothing.
     """
-    return DraftThreat(
+    return STRIDE_DRAFT(
         id=PACKAGES["stride"].compose_id(category, sequence),
         framework="stride",
         framework_version=PACKAGES["stride"].version,
@@ -376,7 +376,7 @@ def produced_threat(
 
 def critiqued(draft: DraftThreat, *, verdict: Verdict | None = None) -> Threat:
     """The draft as the critic would return it: same claim, plus its rulings."""
-    return Threat(
+    return STRIDE_THREAT(
         **draft.model_dump(),
         confidence="high",
         verdict=verdict or Verdict(status="confirmed"),

@@ -1,32 +1,44 @@
-"""STRIDE's own record: what this framework judges, on top of a neutral Claim.
+"""The finding kind ``threat``: an attack that an action makes at a place.
 
 A :class:`~katra.claims.Claim` carries what the service constructs and
-what identifies it. Everything here is what STRIDE *judges* — the category, the
-severity band, the countermeasures, and the critic's confidence — which is
-exactly the split #163 ruled: a field the report's neutral checks do not read
-has no place on the shared shape.
+what identifies it. Everything here is what a framework of this kind *judges*: the
+category, the severity band, the countermeasures, and the critic's confidence.
 
 The layering is ``Claim`` -> :class:`DraftThreat` -> :class:`Threat`, where
 ``Threat`` also inherits :class:`~katra.claims.RuledClaim` so that
-``verdict`` arrives from the neutral side rather than being declared twice. Both
-existing class names survive: renaming them would need a schema bump and gain
-nothing.
+``verdict`` arrives from the neutral side rather than being declared twice.
+
+**The folder of a framework gives two values**: its lanes, which are the categories
+of a threat, and the lanes that each verb may be filed in
+(:mod:`katra.frameworks.folder`). :func:`threat_framework` narrows the classes here
+to them. The verbs, the attacker positions, the severity matrix, the claim ID and
+each check of a proposal belong to the kind.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
-from typing import Literal, Self, get_args
+from typing import Any, ClassVar, Literal, Self, cast
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    create_model,
+    field_validator,
+    model_validator,
+)
 from pydantic.json_schema import SkipJsonSchema
 
 from katra.actions import ActionVerb
+from katra.bands import Band, band_of
 from katra.claims import (
     CONDITIONAL_GROUNDS,
     MAX_ELEMENTS_PER_PROPOSAL,
     REASON_MAX_CHARS,
+    SEVERITY_ORDER,
     TITLE_MAX_CHARS,
     AnalysisMarks,
     BlockSummary,
@@ -46,36 +58,26 @@ from katra.claims import (
     build_block_summary,
     derive_severity_level,
 )
+from katra.frameworks import FrameworkPackage, FrameworkSchemas
+from katra.frameworks.folder import Folder, packaged
 from katra.system_model import is_zone
 
 __all__ = [
-    "STRIDE_CATEGORIES",
     "ArchivedThreatProposal",
     "ArchivedThreatProposals",
     "AttackerPosition",
     "DraftThreat",
     "RecommendationReading",
-    "StrideAnalysis",
-    "StrideCategory",
-    "StrideSummary",
     "Threat",
+    "ThreatAnalysis",
     "ThreatProposal",
     "ThreatProposals",
     "ThreatRuling",
     "ThreatRulings",
-    "build_stride_summary",
+    "threat_framework",
 ]
 
-StrideCategory = Literal[
-    "spoofing",
-    "tampering",
-    "repudiation",
-    "information-disclosure",
-    "denial-of-service",
-    "elevation-of-privilege",
-]
-
-#: Where the attacker of a STRIDE threat stands when it acts. A verb and a
+#: Where the attacker of a threat stands when it acts. A verb and a
 #: place do not decide a threat's mechanism: a storage copy of a config store
 #: and code that runs in the store's reader are two threats with one verb at one
 #: place, and encryption at rest stops only the first. The position tells them
@@ -96,62 +98,18 @@ AttackerPosition = Literal[
     "authorized-principal",
 ]
 
-# The categories in canonical STRIDE order, derived from the type itself
-# so the two can never drift. The package does not load where they differ from the
-# lanes of ``frameworks/stride/framework.toml``.
-STRIDE_CATEGORIES: tuple[StrideCategory, ...] = get_args(StrideCategory)
-
-#: The ``str.format`` template this package's IDs are composed from, with the
+#: The ``str.format`` template the IDs of a threat are composed from, with the
 #: lane's prefix and the proposal's own key. Repo-authored and never
 #: caller-supplied, so no agent value walks an attribute through ``format``.
 #:
-#: The two-digit field caps a lane at 99 findings, and that cap is **STRIDE's
-#: own** rather than a fact about every framework: ``id`` has no shared grammar,
-#: so a second package does not inherit it, and raising it is a separate
-#: decision about this format string.
+#: The two-digit field caps a lane at 99 findings, and that cap is a fact about
+#: **this kind**: ``id`` has no grammar that each kind shares.
 ID_FORMAT = "{prefix}-{key:02d}"
 
 #: The largest ``sequence`` :data:`ID_FORMAT` can render without widening. Sits
 #: here beside the format it is a property of. :class:`ThreatProposals` numbers
 #: a lane's drafts up to it and drops each draft past it.
 MAX_SEQUENCE = 99
-
-
-#: The lanes each action verb may be filed in. **A table, checked against the
-#: corpus**: ``tests/test_stride_lanes_of_verb.py`` fails if any reference claim
-#: files a verb in a lane this table does not allow, so the table can never sit
-#: narrower than the blessed sets. Thirteen verbs take one lane — a flood is
-#: denial of service wherever it lands — and eight take several, because the
-#: corpus files them so: forging a message is spoofing when the identity is the
-#: point and tampering when the content is, and deleting a record is tampering,
-#: repudiation or denial of service by what the record was for.
-LANES_OF_VERB: dict[ActionVerb, tuple[StrideCategory, ...]] = {
-    "read": ("information-disclosure",),
-    "intercept": ("information-disclosure",),
-    "elicit": ("information-disclosure",),
-    "recover-credential": ("information-disclosure",),
-    "guess-credential": ("spoofing",),
-    "use-credential": ("spoofing",),
-    "impersonate": ("spoofing",),
-    "alter-in-transit": ("tampering",),
-    "flood": ("denial-of-service",),
-    "exhaust-resources": ("denial-of-service",),
-    "disable": ("denial-of-service",),
-    "escalate": ("elevation-of-privilege",),
-    "unattributable": ("repudiation",),
-    "abuse-grant": ("elevation-of-privilege", "information-disclosure"),
-    "alter": ("tampering", "repudiation", "denial-of-service"),
-    "delete": ("tampering", "repudiation", "denial-of-service"),
-    "forge": ("spoofing", "tampering"),
-    "inject": ("tampering", "elevation-of-privilege", "denial-of-service"),
-    "plant": ("tampering", "spoofing", "elevation-of-privilege", "denial-of-service"),
-    "replay": ("spoofing", "tampering"),
-    # Information disclosure for the reason ``abuse-grant`` carries it: what
-    # the rider does through the session decides the lane, and reading back a
-    # response the victim was entitled to is disclosure rather than a reach
-    # past their privilege. A credentialed cross-origin read is the shape.
-    "ride-session": ("spoofing", "elevation-of-privilege", "information-disclosure"),
-}
 
 
 #: The attacker position a verb fixes by its own definition (#2369): an
@@ -200,11 +158,14 @@ class DraftThreat(Claim):
 
     model_config = ConfigDict(extra="forbid")
 
-    category: StrideCategory
+    #: The lane, as a closed set in the class of each framework.
+    category: str
+    #: The lanes each verb may be filed in, from the folder of the framework.
+    lanes_of_verb: ClassVar[Mapping[ActionVerb, tuple[str, ...]]]
     affected_element_ids: list[str] = Field(
         min_length=1, max_length=MAX_ELEMENTS_PER_PROPOSAL
     )
-    #: Required here where the base allows ``None``. STRIDE's claims are an open
+    #: Required here where the base allows ``None``. Threats are an open
     #: set with no catalog identifier behind them, so two of them are the same
     #: finding when they name one action against one place — and a threat that
     #: names no action leaves the first half of that unanswerable.
@@ -237,7 +198,7 @@ class DraftThreat(Claim):
             return ""
         return (
             f"names only trust zones ({', '.join(repr(one) for one in element_ids)});"
-            " a STRIDE threat names an element or a flow it acts on, and a zone"
+            " a threat names an element or a flow it acts on, and a zone"
             " is only the context it sits in"
         )
 
@@ -282,7 +243,7 @@ class DraftThreat(Claim):
         """A draft whose verb no threat in its lane takes, with the lanes that do."""
         if not isinstance(draft, DraftThreat):
             return ""
-        lanes = LANES_OF_VERB[draft.verb]
+        lanes = cls.lanes_of_verb[draft.verb]
         if draft.category in lanes:
             return ""
         return (
@@ -388,7 +349,7 @@ class ThreatProposal(Proposal):
     model_config = ConfigDict(extra="forbid")
 
     # The draft's place in its lane, which code writes and the agent never
-    # sees. There is one node per STRIDE category and the lane is the graph's
+    # sees. There is one node per category and the lane is the graph's
     # fact, so :func:`~katra.evidence.resolve_proposals` composes the ID from
     # the lane and this number. :class:`ThreatProposals` sets it from the
     # draft's place in the batch, because a number the agent counted can
@@ -549,12 +510,10 @@ class ThreatRulings(RulingBatch):
 
     model_config = ConfigDict(extra="forbid")
 
-    ruled_record = Threat
-
     claims: list[ThreatRuling]  # type: ignore[assignment]  # narrowed; see ThreatProposals
 
 
-class StrideSummary(BlockSummary):
+class ThreatSummary(BlockSummary):
     """The neutral counts plus the two breakdowns STRIDE's record can be cut by.
 
     A framework that grades nothing declares neither of these, which is why they
@@ -562,7 +521,7 @@ class StrideSummary(BlockSummary):
     severity is a field that can only ever be empty.
     """
 
-    by_category: dict[StrideCategory, int] = Field(default_factory=dict)
+    by_category: dict[str, int] = Field(default_factory=dict)
     #: Every claim the block carries, by band. **Both verdicts**: a block's
     #: claims are the confirmed and the ``needs-info`` together, since only a
     #: rejected claim moves to the other array.
@@ -577,65 +536,38 @@ class StrideSummary(BlockSummary):
     by_severity_confirmed: dict[SeverityLevel, int] = Field(default_factory=dict)
 
 
-def build_stride_summary(
-    threats: Sequence[Threat], rejected_threats: Sequence[Threat]
-) -> StrideSummary:
-    """Compute STRIDE's block summary mechanically from the block's contents.
-
-    The three neutral counts come from :func:`build_block_summary`, so the
-    envelope's per-block recount and this cannot disagree about them.
-
-    The severity map is cut twice, over one walk: every claim, and the confirmed
-    ones. Two walks would be two chances to disagree about one number.
-    """
-    neutral = build_block_summary(threats, rejected_threats)
-    by_category: dict[StrideCategory, int] = {}
-    by_severity: dict[SeverityLevel, int] = {}
-    by_severity_confirmed: dict[SeverityLevel, int] = {}
-    for threat in threats:
-        by_category[threat.category] = by_category.get(threat.category, 0) + 1
-        level = derive_severity_level(
-            threat.severity.likelihood, threat.severity.impact
-        )
-        by_severity[level] = by_severity.get(level, 0) + 1
-        if threat.verdict.status == "confirmed":
-            by_severity_confirmed[level] = by_severity_confirmed.get(level, 0) + 1
-    return StrideSummary(
-        **neutral.model_dump(),
-        by_category=by_category,
-        by_severity=by_severity,
-        by_severity_confirmed=by_severity_confirmed,
-    )
-
-
-class StrideAnalysis(FrameworkAnalysis):
+class ThreatAnalysis(FrameworkAnalysis):
     """The report block one STRIDE analysis fills.
 
     Narrows the three claim arrays to :class:`Threat` and the summary to
-    :class:`StrideSummary`, and adds the one mark that is about a STRIDE
+    :class:`ThreatSummary`, and adds the one mark that is about a STRIDE
     judgement rather than about a claim's evidence: a threat offering no
     countermeasure and no reason for offering none. A framework that recommends
     nothing has no such mark to carry, which is why it is here and not on the
     base.
     """
 
-    claims: list[Threat] = Field(default_factory=list)  # type: ignore[assignment]
-    mitigated_claims: list[Threat] = Field(  # type: ignore[assignment]
-        default_factory=list
-    )
-    rejected_claims: list[Threat] = Field(  # type: ignore[assignment]
-        default_factory=list
-    )
-    summary: StrideSummary
+    summary: ThreatSummary
     missing_mitigations: list[MissingMitigation] = Field(default_factory=list)
 
     @classmethod
-    def summarize(cls, claims, rejected_claims) -> StrideSummary:
-        """STRIDE's own summary, beside the field that narrowed it."""
-        return build_stride_summary(claims, rejected_claims)
+    def summarize(cls, claims, rejected_claims) -> ThreatSummary:
+        """The summary of the block, computed from its contents.
+
+        The three neutral counts come from :func:`build_block_summary`, so the
+        envelope's per-block recount and this cannot disagree about them.
+        """
+        summary = cast(type[ThreatSummary], cls.model_fields["summary"].annotation)
+        confirmed = [one for one in claims if one.verdict.status == "confirmed"]
+        return summary(
+            **build_block_summary(claims, rejected_claims).model_dump(),
+            by_category=Counter(one.category for one in claims),
+            by_severity=Counter(map(_level, claims)),
+            by_severity_confirmed=Counter(map(_level, confirmed)),
+        )
 
     def block_issues(self, known_element_ids):
-        """The neutral checks, plus STRIDE's own mark placement."""
+        """The neutral checks, plus the mark and the breakdowns of this kind."""
         return [
             *super().block_issues(known_element_ids),
             *self._claim_mark_issues(self.missing_mitigations, "missing mitigation"),
@@ -644,9 +576,107 @@ class StrideAnalysis(FrameworkAnalysis):
 
     def _summary_breakdown_issues(self) -> list[str]:
         """The two breakdowns are this block's own claims, recounted."""
-        recount = build_stride_summary(self.claims, self.rejected_claims)
+        recount = self.summarize(self.claims, self.rejected_claims)
         return [
-            f"summary.{field} does not match the stride analysis's own contents"
+            f"summary.{field} does not match the {self.framework} analysis's own contents"
             for field in ("by_category", "by_severity")
             if getattr(self.summary, field) != getattr(recount, field)
         ]
+
+
+class ThreatOptions(BaseModel):
+    """The job-level values this kind needs, of which there are none.
+
+    A declared empty model rather than an absent member, so a selection that gives
+    only the name is complete, and ``extra="forbid"`` refuses an option that a
+    caller invented.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
+def _level(threat: Claim) -> SeverityLevel:
+    """The severity band of a threat, from the matrix."""
+    severity = cast(DraftThreat, threat).severity
+    return derive_severity_level(severity.likelihood, severity.impact)
+
+
+def _rank(claim: Claim) -> Band:
+    """A threat's severity band: a critical threat first."""
+    return band_of(SEVERITY_ORDER, _level(claim))
+
+
+def _control_unit_of(claim: Claim) -> str:
+    """A threat's lane, which is the finest unit a method with no catalog offers."""
+    return cast(DraftThreat, claim).category
+
+
+def _built(
+    base: type[BaseModel],
+    *narrowed: type[BaseModel],
+    name: str = "",
+    doc: str | None = None,
+    **fields: Any,
+) -> Any:
+    """``base`` with ``fields`` narrowed, under ``name`` and ``doc`` or its own.
+
+    ``narrowed`` holds each built class that it also inherits. A JSON schema states
+    the name, the docstring and the order of the fields.
+    """
+    return create_model(
+        name or base.__name__,
+        __base__=(*narrowed, base),
+        __module__=__name__,
+        __doc__=doc or base.__doc__,
+        **fields,
+    )
+
+
+def threat_framework(folder: Folder) -> tuple[FrameworkPackage, FrameworkSchemas]:
+    """The package and the answer shapes of the threat framework of ``folder``.
+
+    The lanes of the folder are the closed set of the categories. No answer shape of
+    a model holds a category, because the service knows the lane of each agent.
+    """
+    lane: Any = Literal.__getitem__(tuple(folder.file.lanes))
+    draft = _built(DraftThreat, category=(lane, ...))
+    draft.lanes_of_verb = MappingProxyType(folder.file.lanes_of_verb)
+    ruled = _built(Threat, draft)
+    rulings = _built(ThreatRulings)
+    rulings.ruled_record = ruled
+    title = folder.name.capitalize()
+    summary = _built(
+        ThreatSummary,
+        name=f"{title}Summary",
+        by_category=(dict[lane, int], Field(default_factory=dict)),
+    )
+    # The three arrays of the block hold one type.
+    rows: Any = (list[ruled], Field(default_factory=list))  # type: ignore[valid-type]
+    block = _built(
+        ThreatAnalysis,
+        name=f"{title}Analysis",
+        doc=(ThreatAnalysis.__doc__ or "").replace(
+            ThreatSummary.__name__, summary.__name__
+        ),
+        claims=rows,
+        mitigated_claims=rows,
+        rejected_claims=rows,
+        summary=(summary, ...),
+    )
+    package = packaged(
+        folder,
+        record=draft,
+        id_template=ID_FORMAT,
+        lane_field="category",
+        options=ThreatOptions,
+        bands=SEVERITY_ORDER,
+        rank=_rank,
+        control_unit_of=_control_unit_of,
+    )
+    return package, FrameworkSchemas(
+        proposals=ThreatProposals,
+        rulings=rulings,
+        block=block,
+        key_field="sequence",
+        lane_proposals=lambda _: ThreatProposals,
+    )

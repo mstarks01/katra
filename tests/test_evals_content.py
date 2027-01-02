@@ -26,7 +26,6 @@ from evals.harness.content import (
     structural,
 )
 from katra.claims import (
-    FrameworkAnalysis,
     Ground,
     GroundKind,
     Mitigation,
@@ -34,7 +33,7 @@ from katra.claims import (
     UnknownRef,
     Verdict,
 )
-from katra.frameworks import PACKAGES
+from katra.frameworks import SCHEMAS
 from tests.eval_factories import produced_threat
 from tests.test_asvs import sample_asvs_claim
 
@@ -243,12 +242,10 @@ def _ruled_records() -> tuple[type, ...]:
     edit here — the completeness rule the vendor registry applies, pointed at a
     record instead of at a table.
     """
-    records = tuple(
-        get_args(block.model_fields["claims"].annotation)[0]
-        for block in FrameworkAnalysis.__subclasses__()
+    return tuple(
+        get_args(schemas.block.model_fields["claims"].annotation)[0]
+        for schemas in SCHEMAS.values()
     )
-    assert len(records) == len(PACKAGES), "a package declares no block, or two"
-    return records
 
 
 def _is_shared_judgement(annotation) -> bool:

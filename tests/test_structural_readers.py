@@ -60,7 +60,7 @@ from katra.fact_answers import routed_facts
 from katra.frameworks import PACKAGES, FrameworkPackage, package_for
 from katra.frameworks.asvs import ASVS
 from katra.frameworks.asvs.record import AsvsAnalysis, RequirementRuling
-from katra.frameworks.stride.record import Threat
+from katra.frameworks.threat import Threat
 from katra.graph_api import RecordGraph
 from katra.open_facts import fact_routes
 from katra.report import Report

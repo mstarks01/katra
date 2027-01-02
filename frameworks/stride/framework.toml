@@ -4,6 +4,10 @@
 
 display_name = "STRIDE"
 
+# What a finding is: an attack that an action makes at a place. katra holds the record
+# of the kind (`katra.frameworks.threat`), and each lane below is a category of it.
+kind = "threat"
+
 # The version of the rules, the lanes and the lane texts of this repository, because
 # STRIDE has no releases. Change it when a change of one of them changes what a claim
 # means. `docs/STRIDE-Profile.md` describes what it versions.
@@ -56,6 +60,39 @@ repudiation = { prefix = "R", targets = ["entity", "process", "store"] }
 information-disclosure = { prefix = "I", targets = ["process", "store", "flow"] }
 denial-of-service = { prefix = "D", targets = ["process", "store", "flow"] }
 elevation-of-privilege = { prefix = "E", targets = ["process"] }
+
+# The lanes that each action verb may be filed in. The fan-in drops a draft that files
+# its verb in another lane. `tests/test_stride_lanes_of_verb.py` fails where a reference
+# claim of the corpus does so, so the table is never narrower than the blessed sets.
+# Thirteen verbs take one lane: a flood is denial of service wherever it lands. Eight
+# take several, because the corpus files them so. To forge a message is spoofing when
+# the identity is the point, and tampering when the content is. To delete a record is
+# tampering, repudiation or denial of service by what the record was for.
+[lanes_of_verb]
+read = ["information-disclosure"]
+intercept = ["information-disclosure"]
+elicit = ["information-disclosure"]
+recover-credential = ["information-disclosure"]
+guess-credential = ["spoofing"]
+use-credential = ["spoofing"]
+impersonate = ["spoofing"]
+alter-in-transit = ["tampering"]
+flood = ["denial-of-service"]
+exhaust-resources = ["denial-of-service"]
+disable = ["denial-of-service"]
+escalate = ["elevation-of-privilege"]
+unattributable = ["repudiation"]
+abuse-grant = ["elevation-of-privilege", "information-disclosure"]
+alter = ["tampering", "repudiation", "denial-of-service"]
+delete = ["tampering", "repudiation", "denial-of-service"]
+forge = ["spoofing", "tampering"]
+inject = ["tampering", "elevation-of-privilege", "denial-of-service"]
+plant = ["tampering", "spoofing", "elevation-of-privilege", "denial-of-service"]
+replay = ["spoofing", "tampering"]
+# What the rider does through the session decides the lane. A credentialed cross-origin
+# read gives back a response that the victim was entitled to, so it is disclosure and
+# not a reach past the privilege of the victim.
+ride-session = ["spoofing", "elevation-of-privilege", "information-disclosure"]
 
 # The line under the categories of an element in the reading editor. `conditional` names
 # the lanes that apply only in the case that the line states.

@@ -31,11 +31,13 @@ from evals.harness.reference import (
 )
 from evals.harness.sitting import SittingError, moved, read_records
 from katra.claims import derive_severity_level
-from katra.frameworks.stride.record import STRIDE_CATEGORIES
+from katra.frameworks import PACKAGES
 from katra.report import InputRef
 from katra.resilience import MAX_SOURCE_BYTES_VAR
 from katra.sources import Source
 from katra.system_model import SystemModel, normalize_element_ids
+
+STRIDE = PACKAGES["stride"]
 
 
 @pytest.fixture(scope="module")
@@ -92,7 +94,7 @@ def test_every_case_carries_must_find_references(corpus):
 def test_references_span_every_lane(corpus):
     for case in corpus:
         lanes = {reference.category for reference in case.claims_for("stride")}
-        assert lanes == set(STRIDE_CATEGORIES), f"{case.id} misses lanes"
+        assert lanes == set(STRIDE.lanes), f"{case.id} misses lanes"
 
 
 def test_reference_severity_band_uses_shipped_arithmetic(corpus):

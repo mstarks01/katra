@@ -34,7 +34,6 @@ from katra.claims import REFERENCE_SHAPES
 from katra.conformance import REFERENCE_MODELS
 from katra.diagram_model import DiagramRows
 from katra.frameworks import PACKAGES, SCHEMAS, schemas_for, vocabulary
-from katra.frameworks.stride.record import ThreatRulings
 from katra.model_gate import (
     MAX_GEMINI_ENUM_VALUES,
     SCHEMA_RULES,
@@ -714,7 +713,7 @@ def _member_enums(
 
 def test_an_enum_in_an_object_member_of_a_union_is_found():
     """Without this, the test below would pass on nothing."""
-    sent = _schema_request(ThreatRulings).output_schema or {}
+    sent = _schema_request(SCHEMAS["stride"].rulings).output_schema or {}
     definitions = sent["$defs"]
 
     found = _member_enums(definitions["UnknownRef"], definitions)
@@ -925,7 +924,9 @@ def test_the_strict_openai_transform_keeps_the_reference_shapes(schema):
 
 def test_the_vertex_rulings_body_holds_the_reference_shapes(monkeypatch):
     """The shapes reach Vertex Gemini as the ``anyOf`` of the sent schema."""
-    wire = _vertex_wire(monkeypatch, ThreatRulings, "global", answer='{"claims": []}')
+    wire = _vertex_wire(
+        monkeypatch, SCHEMAS["stride"].rulings, "global", answer='{"claims": []}'
+    )
 
     shapes = _shapes(_wire_schema(wire))
 

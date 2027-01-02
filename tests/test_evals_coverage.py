@@ -4,7 +4,9 @@ import pytest
 
 from evals.harness.coverage import aggregate_coverage, coverage_totals
 from katra.claims import LaneCoverage
-from katra.frameworks.stride.record import STRIDE_CATEGORIES
+from katra.frameworks import PACKAGES
+
+STRIDE = PACKAGES["stride"]
 
 
 def row(lane_name, framework="stride", **overrides):
@@ -45,7 +47,7 @@ def two_cases():
 def test_a_lane_the_sweep_never_reported_still_gets_a_row(two_cases):
     lanes = aggregate_coverage(two_cases, ["stride"])
 
-    assert [lane.lane for lane in lanes] == list(STRIDE_CATEGORIES)
+    assert [lane.lane for lane in lanes] == list(STRIDE.lanes)
     assert lane_for("tampering", lanes).cases == 0
 
 
@@ -102,7 +104,7 @@ def test_an_empty_sweep_reports_six_empty_lanes_not_an_empty_table():
     """
     lanes = aggregate_coverage([], ["stride"])
 
-    assert len(lanes) == len(STRIDE_CATEGORIES)
+    assert len(lanes) == len(STRIDE.lanes)
     assert coverage_totals(lanes)["candidates"] == 0
 
 

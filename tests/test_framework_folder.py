@@ -109,6 +109,25 @@ def test_the_name_that_a_schema_states_is_the_precondition_of_the_package():
         ("[notes]", "[notes]\nempty = []", "notes"),
         ("[notes]", '[catalog]\nsha256 = "0"\ndocuments = []\n[notes]', "sha256"),
         ("[notes]", "[notes", "does not load"),
+        ('kind = "threat"', "", "kind"),
+        ('kind = "threat"', 'kind = "malware"', "kind"),
+        ('kind = "threat"', 'kind = "requirement"', "has a catalog"),
+        ("\nread = [", "\nsteal = [", "lanes_of_verb"),
+        ('\nread = ["information-disclosure"]', "", "each verb"),
+        ('\nread = ["information-disclosure"]', "\nread = []", "lanes_of_verb"),
+        ('\nread = ["information-', '\nread = ["../', "lanes_of_verb"),
+        ('\nread = ["', '\nread = ["privacy", "', "each lane"),
+        ('\nread = ["', '\nread = ["information-disclosure", "', "two times"),
+        (
+            "[lanes]",
+            '[lanes]\nprivacy = { prefix = "P", targets = ["flow"] }',
+            "each lane",
+        ),
+        (
+            "[lanes]",
+            f'[lanes]\n{"p" * 33} = {{ prefix = "P", targets = ["flow"] }}',
+            "at most 32 characters",
+        ),
         ("[notes]", "x = " + "[" * 5000, "does not load"),
     ],
 )
@@ -136,8 +155,24 @@ def test_the_lanes_come_from_one_place(copied):
         folder.load_folder("asvs")
 
 
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ('kind = "requirement"', 'kind = "threat"', "has a catalog"),
+        ("[notes]", '[lanes_of_verb]\nread = ["authentication"]\n[notes]', "each verb"),
+    ],
+)
+def test_a_catalog_has_the_kind_and_the_values_of_a_requirement(
+    old, new, message, copied
+):
+    _change(copied / "asvs" / "framework.toml", old, new)
+    with pytest.raises(FrameworkPackageError, match=message):
+        folder.load_folder("asvs")
+
+
 def test_a_folder_with_other_lanes_than_its_record_is_refused(copied):
-    _change(copied / "stride" / "framework.toml", "spoofing = {", "pretense = {")
+    path = copied / "stride" / "framework.toml"
+    path.write_text(path.read_text("utf-8").replace("spoofing", "pretense"), "utf-8")
     held = folder.load_folder("stride")
     with pytest.raises(FrameworkPackageError, match="names the lanes"):
         folder.packaged(

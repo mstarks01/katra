@@ -1213,7 +1213,7 @@ class TestAJobDefersWhatItsInputCannotSettle:
 
 def test_a_package_that_defers_nothing_inherits_the_neutral_default():
     """STRIDE's claims rest on the system's own shape, so it defers none."""
-    from katra.frameworks.stride.record import DraftThreat
+    from katra.frameworks.threat import DraftThreat
 
     assert DraftThreat.partition_proposals(
         ["a", "b"], "spoofing", ["prose"], (), {}
@@ -1336,7 +1336,7 @@ class TestThisPackageCarriesNoActionVerb:
 
     def test_stride_still_requires_one(self):
         """The narrowing is this package's, not a change to the neutral shape."""
-        from katra.frameworks.stride.record import ThreatProposal
+        from katra.frameworks.threat import ThreatProposal
 
         assert "verb" in ThreatProposal.model_json_schema()["properties"]
 
